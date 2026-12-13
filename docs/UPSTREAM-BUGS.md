@@ -12,6 +12,7 @@ come up: library + version, repro, workaround, candidate fix, upstream status.
 | 3 | cuRobo | config saved by `RobotBuilder.save` can't be loaded (`load_collision_spheres` twice) | fixed on main after v0.8.0 | — (ask for a release?) |
 | 4 | cuRobo | `lock_joints` with a joint not in the tree: bare `KeyError` | fixed on main (clear `ValueError`) | — |
 | 5 | cuRobo | IK with `self_collision_check=False` and no scene: seed stage has no costs (`torch.cat` of empty list) | seen with our SO-101 config only; **not reproduced with Franka** | needs a minimal repro |
+| 6 | SuperDex 1.1.0 | DOF forces on a shapeless, near-massless link (MJCF-style four-bar "coupler") have no effect, even with gravity off and no transmissions | not yet checked against main | needs a repro on a bundled bot |
 
 Repro script for the cuRobo items: `integrations/curobo/upstream_repros.py` (uses only cuRobo's
 bundled Franka). Run it against the installed release and against main:
@@ -105,3 +106,21 @@ With our generated SO-101 config, `self_collision_check=False` and no scene, `so
 the MPPI seed stage (`torch.cat(): expected a non-empty list of Tensors`). With the bundled Franka
 it works, so something in our config matters. Next step: bisect the config (spheres, cspace,
 lock_joints) until it reproduces on a bundled robot, then file.
+
+---
+
+## 6. SuperDex: forces on a shapeless coupler DOF are ignored
+
+**Where it bites:** our PincOpen four-bar imported from URDF. The servo joint (`gripper`) drives a
+1 g link with no geometry (MuJoCo-style coupler, the other four joints follow by equality).
+`set_external_forces_on_dofs` with -0.5 N m on that DOF moves nothing with gravity off, with or
+without the linear transmissions; the same call on `elbow_flex` moves the elbow.
+
+**Workaround** (`src/robot_manipulator/sim/superdex_so101.py`): drive a real link of the four-bar
+(`pinc_right_arm`, = 0.5 x servo angle) and tie the others, and the coupler, to it with
+transmissions, as SuperDex's own 2F-85 drives its knuckle. Gripper then closes to -1.488 of -1.5 rad.
+
+**Before filing:** reproduce on a bundled bot (add a shapeless 1 g link + revolute joint to the
+2F-85 prefab), check against main, and check whether Mochi treats links without a shape as
+massless on purpose (its self-contact rule mentions "links with no shape").
+

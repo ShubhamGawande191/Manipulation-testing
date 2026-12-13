@@ -1,6 +1,8 @@
 # From servo to policy: what an SO-101 does to your learned behaviour
 
-*Draft, 2026-10-20. Figures are generated from this repo's logged runs (`uv run blog-figs`);
+*Draft, 2026-10-20. Part 1 (sections 2-4 and 6) is now a post draft in the site repo,
+`src/content/blog/so101-servo-is-a-spring/`, with per-arrival statistics (n = 19: 10.6 → 4.7 mm,
+CIs). The per-corner table below is a different statistic. Figures are generated from this repo's logged runs (`uv run blog-figs`);
 numbers in the text come from the same data. Marked TODO = still to measure or write.*
 
 When a learned policy misbehaves on a real arm, the cause can sit in five places: the **policy**,

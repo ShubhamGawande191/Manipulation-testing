@@ -432,8 +432,8 @@ tasks:
   - id: superdex-so101
     title: SuperDex - native SO-101 bot (PincOpen linkage as constraints, not 4 free DOFs)
     owner: agent
-    status: todo
-    detail: >-
+    status: doing
+    detail: Physics done - sim/superdex_so101.py (transmissions, inertia, no self-contact, driven arm link; pass). Next - Unreal 5.5 on Ubuntu + Quest 3 teleop, plan in tracks/multi-sim/SUPERDEX-TELEOP.md.
       Installed in ~/tools/project_superdex (superdex 1.1.0 wheels, shallow clone for examples).
       Our URDF loads at runtime but comes in with 10 DOFs. Teleop needs Unreal 5.5 on Windows.
     updated: 2026-12-13
@@ -446,3 +446,8 @@ tasks:
       now rustypot with read retries; 358 tests pass but they use fakes. Needs one read-only bus read
       and a short staged teleop with the operator present before live work.
     updated: 2026-12-13
+  - id: ue55-install
+    title: Download Unreal Engine 5.5 for Linux (Epic sign-in) and unpack to /data/UnrealEngine-5.5
+    owner: you
+    status: todo
+    detail: ~25 GB zip, ~43 GB unpacked; then tell the agent to build the SuperDex plugins (tracks/multi-sim/SUPERDEX-TELEOP.md).

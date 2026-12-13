@@ -4,8 +4,24 @@
     {
       "name": "bot-crossing",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["--prefix", "/home/beelzebub/tools/bot-crossing", "run", "dev"],
+      "runtimeArgs": [
+        "--prefix",
+        "/home/beelzebub/tools/bot-crossing",
+        "run",
+        "dev"
+      ],
       "port": 5274
+    },
+    {
+      "name": "site",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "/home/beelzebub/Desktop/shubhamgawande191.github.io",
+        "run",
+        "dev"
+      ],
+      "port": 4321
     }
   ]
 }
