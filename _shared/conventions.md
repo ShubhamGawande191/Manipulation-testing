@@ -24,7 +24,7 @@ ROS2 bridge requires Ubuntu 24.04 + ROS2 Jazzy and a separate `~/ros2_ws/` works
 
 ## Two control paths — do not confuse them
 
-**1. Direct LeRobot (`src/robot_manipulator/arm.py`):** `build_follower_config()` → `SOFollower` from LeRobot 0.5. Talks to the servos over USB serial directly. **Joint commands are in DEGREES** via `robot.send_action({"shoulder_pan.pos": ..., "gripper.pos": ...})`. `robot_id` must match the calibration file under `~/.cache/huggingface/lerobot/calibration/robots/so_follower/`. Pass `cameras=False` for fast joint-only ops.
+**1. Direct LeRobot (`src/robot_manipulator/arm.py`):** `build_follower_config()` → `SOFollower` from LeRobot 0.7 (serial I/O via rustypot since 0.7; normalisation and default gains P16/I0/D32 unchanged from 0.5). Talks to the servos over USB serial directly. **Joint commands are in DEGREES** via `robot.send_action({"shoulder_pan.pos": ..., "gripper.pos": ...})`. `robot_id` must match the calibration file under `~/.cache/huggingface/lerobot/calibration/robots/so_follower/`. Pass `cameras=False` for fast joint-only ops.
 
 **2. ROS2 bridge (`src/robot_manipulator/so101_bridge.py`):** `SO101Plugin`/`SO101Controller` for agent-ros-bridge. Subscribes to `/follower/joint_states`, publishes to `/follower/forward_controller/commands`. Exposed over WebSocket (port 8765) as `arm.get_state`, `arm.home`, `arm.move_joints`, `arm.gripper`, `arm.stop`, `arm.camera`. **Joint commands here are in RADIANS.** `HOME = [0, -1.57, 1.57, 0, 0, -0.4]`.
 

@@ -6,7 +6,7 @@ requires-python = ">=3.12"
 dependencies = [
     # Robot arm control — Feetech servo support for SO101 leader/follower arms
     # OpenCV is bundled as a transitive dependency; do NOT add opencv-python here.
-    "lerobot[feetech]>=0.5.0",
+    "lerobot[feetech]>=0.7.1",
     # Numerics / data
     "numpy>=2.0",
     "scipy>=1.14",

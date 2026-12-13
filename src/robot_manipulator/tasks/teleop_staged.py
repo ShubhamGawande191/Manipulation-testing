@@ -234,7 +234,10 @@ def main(
             console.print(
                 f"[yellow]leader handshake failed, retrying: {str(exc).splitlines()[0]}[/]"
             )
-            leader.bus.port_handler.closePort()
+            # LeRobot >= 0.7 closes the port itself after a failed handshake (and has no
+            # port_handler); only close here if the bus still reports a connection.
+            if leader.bus.is_connected:
+                leader.bus.disconnect(disable_torque=False)
             time.sleep(0.5)
     if not leader.is_calibrated:
         leader.disconnect()

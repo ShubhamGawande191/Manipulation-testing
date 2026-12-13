@@ -411,3 +411,38 @@ tasks:
     owner: agent
     status: done
     updated: 2026-10-18
+  # ---- simulators (2026-12-13)
+  - id: reboot-nvidia
+    title: Reboot - NVIDIA driver updated to 580.196 while running (GPU unusable until then)
+    owner: you
+    status: todo
+    detail: >-
+      Unattended upgrade at 12:00 left kernel module 580.178 with userland 580.196 (NVML mismatch,
+      CUDA error 804). Blocks GPU training, Playground and Newton on GPU.
+    updated: 2026-12-13
+  - id: newton-so101
+    title: Newton - SO-101 twin on GPU (SolverMuJoCo via MuJoCo-Warp) vs our MuJoCo 4 twin
+    owner: agent
+    status: waiting
+    waits_for: reboot-nvidia
+    detail: >-
+      Installed in ~/tools/newton (newton 1.9.0, mujoco 4.1, own env; repo stays on 4.0.1).
+      CPU smoke: so101.xml loads (6 dof), 1000 steps match plain MuJoCo to 1e-4 rad.
+    updated: 2026-12-13
+  - id: superdex-so101
+    title: SuperDex - native SO-101 bot (PincOpen linkage as constraints, not 4 free DOFs)
+    owner: agent
+    status: todo
+    detail: >-
+      Installed in ~/tools/project_superdex (superdex 1.1.0 wheels, shallow clone for examples).
+      Our URDF loads at runtime but comes in with 10 DOFs. Teleop needs Unreal 5.5 on Windows.
+    updated: 2026-12-13
+  - id: lerobot-07-hw-check
+    title: LeRobot 0.7.1 on the real bus - read-only position read, then teleop check
+    owner: you
+    status: todo
+    detail: >-
+      Upgraded 0.5.1 -> 0.7.1 (2026-12-13). Normalisation and default gains unchanged, serial I/O
+      now rustypot with read retries; 358 tests pass but they use fakes. Needs one read-only bus read
+      and a short staged teleop with the operator present before live work.
+    updated: 2026-12-13
