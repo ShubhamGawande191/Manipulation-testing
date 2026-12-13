@@ -1,0 +1,24 @@
+{
+  "_comment": "dataset.image_transforms for lerobot-train (LeRobot >= 0.7). Robot-oriented preset: lighting, shadows, blur, sensor noise, compression, occlusion, small pose jitter. Use with --dataset.image_transforms.enable=true --dataset.image_transforms.backend=gpu. Weights are relative; max_num_transforms are drawn per frame.",
+  "enable": true,
+  "backend": "gpu",
+  "max_num_transforms": 4,
+  "random_order": true,
+  "tfs": {
+    "brightness":   {"weight": 1.0, "type": "ColorJitter", "kwargs": {"brightness": [0.7, 1.3]}},
+    "contrast":     {"weight": 1.0, "type": "ColorJitter", "kwargs": {"contrast": [0.7, 1.3]}},
+    "saturation":   {"weight": 0.5, "type": "ColorJitter", "kwargs": {"saturation": [0.5, 1.5]}},
+    "hue":          {"weight": 0.3, "type": "ColorJitter", "kwargs": {"hue": [-0.04, 0.04]}},
+    "sharpness":    {"weight": 0.5, "type": "SharpnessJitter", "kwargs": {"sharpness": [0.5, 1.5]}},
+    "gamma":        {"weight": 0.7, "type": "GammaCorrection", "kwargs": {"gamma": [0.6, 1.6]}},
+    "color_temp":   {"weight": 0.7, "type": "PlanckianJitter", "kwargs": {"temperature": [3000, 9000]}},
+    "shadow":       {"weight": 1.0, "type": "RandomShadow", "kwargs": {"opacity": [0.3, 0.6]}},
+    "light_patch":  {"weight": 1.0, "type": "GaussianPatchBrightness", "kwargs": {"num_patches": [1, 3], "sigma_range": [0.05, 0.25], "factor_range": [0.6, 1.5]}},
+    "motion_blur":  {"weight": 0.7, "type": "MotionBlur", "kwargs": {"kernel_size": [3, 9]}},
+    "blur":         {"weight": 0.5, "type": "GaussianBlur", "kwargs": {"kernel_size": 5, "sigma": [0.1, 1.5]}},
+    "noise":        {"weight": 0.7, "type": "GaussianNoise", "kwargs": {"std": [3.0, 15.0]}},
+    "jpeg":         {"weight": 0.5, "type": "JPEGCompression", "kwargs": {"quality": [25, 80]}},
+    "dropout":      {"weight": 0.5, "type": "CoarseDropout", "kwargs": {"max_holes": 6, "max_height_frac": 0.08, "max_width_frac": 0.08}},
+    "affine":       {"weight": 1.0, "type": "RandomAffine", "kwargs": {"degrees": [-3.0, 3.0], "translate": [0.04, 0.04]}}
+  }
+}

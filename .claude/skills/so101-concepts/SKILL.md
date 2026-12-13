@@ -94,3 +94,7 @@ Prefer the code over memory: verify a flag with `uv run <tool> --help` before ci
 2. Does this touch hardware? If yes: operator present, nothing else on the port, dry run first.
 3. Will this produce a number someone will quote? If yes: follow so101-experiments.
 4. Which board task does this advance, and is its status updated?
+
+## Done when (routing)
+You can name the control path, units and joint order you are in, the specialised skill you are
+handing off to, and the board task it advances. Stop and ask if any of these is unclear.

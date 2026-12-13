@@ -253,8 +253,8 @@ tasks:
   - id: gain-sweep
     title: Tune to Learn on hobby servos - sweep P / I / acceleration registers, measure each, then train + deploy per setting
     owner: agent
-    status: todo
-    detail: >-
+    status: doing
+    detail: Step 1 done - `uv run gap sweep` (config/gain_sweep.yaml; writes P/I/D + Acceleration, replays steps/sine, parks, restores defaults; step metrics with CIs). Sim surrogate runs; nominal twin is ~50x stiffer than the servos, so sim differences are small - the real sweep is the measurement. Step 2 (you, arm present) - `uv run gap sweep --backend real --live`. Step 3 - twin + reach policy per setting.
       Step 1 (agent) - `servo-gains` tool that writes, logs and restores the registers and runs the step/stop/stiffness tests.
       Step 2 (you, arm present) - run it. Step 3 - twin + reach policy per setting; success, settle error, jerk, hunting, with intervals.
     updated: 2026-10-20

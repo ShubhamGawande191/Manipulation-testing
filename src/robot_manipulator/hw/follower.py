@@ -61,8 +61,13 @@ def send_goal(robot, q: np.ndarray) -> None:
     robot.bus.sync_write("Goal_Position", {j: float(v) for j, v in zip(JOINTS, q)})
 
 
-def connect_follower(port: str, robot_id: str, pid: dict[str, tuple[int, int, int]]):
-    """Connect the follower with LeRobot's registers but staged torque enable."""
+def connect_follower(
+    port: str, robot_id: str, pid: dict[str, tuple[int, int, int]], accel: int | None = None
+):
+    """Connect the follower with LeRobot's registers but staged torque enable.
+
+    ``accel``: the servos' Acceleration register (0..254, LeRobot's default 254); used by the gain
+    sweep (`gap sweep`)."""
     from lerobot.motors.feetech import OperatingMode
     from lerobot.robots.so_follower import SOFollower
 
@@ -81,7 +86,7 @@ def connect_follower(port: str, robot_id: str, pid: dict[str, tuple[int, int, in
         # An interrupted earlier run left the arm holding a pose. Dropping torque here to write
         # registers would drop the arm, so keep holding: the registers are still configured
         # (servos keep them until power-off). Only Goal = Present is refreshed.
-        if pid:
+        if pid or accel is not None:
             bus.disconnect(disable_torque=False)
             raise RuntimeError(
                 "follower torque is still on: run `uv run teleop --park-only` before --pid"
@@ -92,7 +97,10 @@ def connect_follower(port: str, robot_id: str, pid: dict[str, tuple[int, int, in
         console.print("[yellow]follower torque was already on — kept holding[/]")
         return robot, start
     bus.disable_torque()
-    bus.configure_motors()
+    if accel is None:
+        bus.configure_motors()
+    else:
+        bus.configure_motors(acceleration=int(accel))
     for motor in JOINTS:
         p, i, d = pid.get(motor, JOINT_PID.get(motor, DEFAULT_PID))
         bus.write("Operating_Mode", motor, OperatingMode.POSITION.value)

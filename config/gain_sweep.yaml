@@ -1,0 +1,14 @@
+# Servo gain sweep plan (`uv run gap sweep`). P, I, D are STS3215 registers (0..254); joints not
+# listed keep the defaults in hw/follower.py (P 16, lift/elbow 24; I 0; D 32). accel: the
+# Acceleration register (254 = LeRobot default, 0 = no profile). The last setting must restore the
+# defaults; `load_plan` appends one if it doesn't.
+settings:
+  - {name: default}
+  - {name: p08, all: [8, 0, 32]}
+  - {name: p16, all: [16, 0, 32]}
+  - {name: p32, all: [32, 0, 32]}
+  - {name: d00, shoulder_lift: [24, 0, 0], elbow_flex: [24, 0, 0], shoulder_pan: [16, 0, 0], wrist_flex: [16, 0, 0], wrist_roll: [16, 0, 0]}
+  - {name: d64, shoulder_lift: [24, 0, 64], elbow_flex: [24, 0, 64], shoulder_pan: [16, 0, 64], wrist_flex: [16, 0, 64], wrist_roll: [16, 0, 64]}
+  - {name: acc50, accel: 50}
+  - {name: acc20, accel: 20}
+  - {name: default_restore}

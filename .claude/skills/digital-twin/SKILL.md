@@ -32,3 +32,11 @@ uv run twin                   # §5 (torque off)
 uv run cam-setup --snapshot   # §6
 uv run camcal capture <cam>   # §6
 ```
+
+## Stop / retry rule
+Redo one runbook stage at most twice; if its check still fails, stop and record the numbers in the
+runbook lessons, then ask the user before moving to the next stage.
+
+## Done when
+Every stage that changed passes its own check, the runbook status table is updated, and
+`stages/02_twin-calibration/output/check.md` starts with `pass`.

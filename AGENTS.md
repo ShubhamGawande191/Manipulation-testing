@@ -17,6 +17,7 @@ ICM (numbered stages, one contract per working folder, state on disk). Code live
 | See or update the to-do list | `.colony/tasks.yaml` |
 | Start a new stage, track or check | `_templates/` |
 | Check links / rebuild indexes | `python -I _tools/links.py`, `python -I _tools/index.py` |
+| Research loop (issues, ledger, packets, Colab, prune) | `~/Desktop/research-harness/AGENTS.md` (separate private repo) |
 | Code, tests, configs | `src/robot_manipulator/`, `tests/`, `config/` |
 
 ## Commands

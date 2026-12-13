@@ -34,3 +34,11 @@ with a diagnosis per problem.
   `uv sync --extra midi`.
 
 After hardware is green, `uv run pytest -m hw` is the full smoke suite.
+
+## Stop / retry rule
+Replug or `udevadm trigger` at most twice per device. A device still missing after that is a
+hardware fault: stop, tell the user which device and what was tried; never work around it in code.
+
+## Done when
+`uv run bench-check` exits 0 (or the user accepts a named missing device, e.g. MiniLab unplugged),
+then `uv run cam-setup` has re-locked exposure after any replug.

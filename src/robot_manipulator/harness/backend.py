@@ -242,7 +242,13 @@ class SimBackend:
             self._viewer = None
 
 
-def _connect(port: str, robot_id: str, live: bool):
+def _connect(
+    port: str,
+    robot_id: str,
+    live: bool,
+    pid: dict[str, tuple[int, int, int]] | None = None,
+    accel: int | None = None,
+):
     """Open the follower. Dry run: bus only, read-only (no register writes, torque untouched).
     Live: staged torque enable with Goal = Present and per-joint P gains (hw.follower)."""
     from lerobot.robots.so_follower import SOFollower
@@ -252,7 +258,7 @@ def _connect(port: str, robot_id: str, live: bool):
     if live:
         from robot_manipulator.hw.follower import connect_follower
 
-        robot, _ = connect_follower(port, robot_id, pid={})
+        robot, _ = connect_follower(port, robot_id, pid=pid or {}, accel=accel)
         return robot
     robot = SOFollower(build_follower_config(port=port, robot_id=robot_id, cameras=False))
     robot.bus.connect()
@@ -314,7 +320,11 @@ class LeRobotBackend:
         robot_id: str | None = None,
         dry_run: bool = True,
         robot: Any = None,
+        pid: dict[str, tuple[int, int, int]] | None = None,
+        accel: int | None = None,
     ) -> None:
+        """``pid`` / ``accel``: servo registers written on a live connect (gain sweep); a dry run
+        never writes registers."""
         if not dry_run and not joint_map.calibrated:
             raise RuntimeError(
                 "refusing live LeRobot backend: config/sim2real.yaml has calibrated: false "
@@ -325,7 +335,11 @@ class LeRobotBackend:
         self.last_command: dict[str, float] | None = None
         self._owns_hw = robot is None  # real hardware opened here (vs an injected test double)
         robot_id = robot_id or ACTIVE.robot_id
-        self._robot = robot if robot is not None else _connect(port, robot_id, live=not dry_run)
+        self._robot = (
+            robot
+            if robot is not None
+            else _connect(port, robot_id, live=not dry_run, pid=pid, accel=accel)
+        )
         self._last_t: float | None = None
         self._last_q: np.ndarray | None = None
         self._travel_deg = travel_limits_deg(self._robot)

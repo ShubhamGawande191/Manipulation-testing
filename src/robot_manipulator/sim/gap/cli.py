@@ -77,13 +77,7 @@ def run(
 def _run(backend: str, motion: str, live: bool, max_vel: float, port: str, joint_map: Path) -> None:
     from robot_manipulator.exec.scheduler import SimClock, WallClock
     from robot_manipulator.harness.backend import LeRobotBackend, SimBackend
-    from robot_manipulator.harness.policies.glide import GlideTo
-    from robot_manipulator.harness.runner import run_skill
-    from robot_manipulator.harness.safety_layer import SafetyFilter
-    from robot_manipulator.harness.skill import JointReached, Skill, TimeLimit
-    from robot_manipulator.harness.survey import SAG_TOL_RAD
     from robot_manipulator.harness.units import JointMap
-    from robot_manipulator.sim.gap.motions import read_csv
     from robot_manipulator.sim.model import JOINTS, joint_ranges, load_model
     from robot_manipulator.sim.randomize import DRConfig
 
@@ -104,6 +98,39 @@ def _run(backend: str, motion: str, live: bool, max_vel: float, port: str, joint
         clock = WallClock()
     else:
         raise typer.BadParameter("backend must be sim or real")
+    try:
+        done = _replay_set(be, clock, backend, live, motions, max_vel, lo, hi, out)
+    finally:
+        be.close()
+    (out / "meta.json").write_text(
+        json.dumps(
+            {"backend": backend, "live": live, "max_vel": max_vel, "motions": done}, indent=2
+        )
+        + "\n"
+    )
+    typer.echo(f"-> {out}")
+
+
+def _replay_set(
+    be: Any,
+    clock: Any,
+    backend: str,
+    live: bool,
+    motions: list[Path],
+    max_vel: float,
+    lo: np.ndarray,
+    hi: np.ndarray,
+    out: Path,
+) -> list[str]:
+    """Glide to each motion's first pose, replay it, save ``<motion>.npz`` in ``out``. Stops at a
+    start pose that is not reached (beyond gravity sag) or on Ctrl-C. Returns the motions done."""
+    from robot_manipulator.harness.policies.glide import GlideTo
+    from robot_manipulator.harness.runner import run_skill
+    from robot_manipulator.harness.safety_layer import SafetyFilter
+    from robot_manipulator.harness.skill import JointReached, Skill, TimeLimit
+    from robot_manipulator.harness.survey import SAG_TOL_RAD
+    from robot_manipulator.sim.gap.motions import read_csv
+
     done: list[str] = []
     try:
         for i, path in enumerate(motions):
@@ -123,20 +150,13 @@ def _run(backend: str, motion: str, live: bool, max_vel: float, port: str, joint
                 typer.echo(f"{path.stem}: start pose not reached (err {err:.3f} rad); stopping")
                 break
             trace = replay(m, be, safety, hz=HZ, clock=clock)
-            _save(trace, out / f"{path.stem}.npz")
+            name = path.stem if path.stem not in done else f"{path.stem}_r{done.count(path.stem)}"
+            _save(trace, out / f"{name}.npz")
             done.append(path.stem)
             typer.echo(f"{path.stem}: {len(trace)} ticks")
     except KeyboardInterrupt:
         typer.echo("interrupted")
-    finally:
-        be.close()
-    (out / "meta.json").write_text(
-        json.dumps(
-            {"backend": backend, "live": live, "max_vel": max_vel, "motions": done}, indent=2
-        )
-        + "\n"
-    )
-    typer.echo(f"-> {out}")
+    return done
 
 
 def _sim_from_commands(real: ReplayTrace, fit: Path | None = None) -> ReplayTrace:
@@ -283,3 +303,111 @@ def _trips(r: dict, wilson) -> str:
 
 if __name__ == "__main__":
     app()
+
+
+@app.command()
+def sweep(
+    backend: str = typer.Option("sim", help="sim (surrogate twin per setting) | real"),
+    plan: Path = typer.Option(REPO / "config" / "gain_sweep.yaml", help="settings to sweep"),
+    only: str = typer.Option(
+        "", help="comma-separated setting names (default restore is always kept)"
+    ),
+    motion: str = typer.Option(
+        "steps,sine_all", help="comma-separated motions in config/gap_motions"
+    ),
+    reps: int = typer.Option(2, help="repeat the motion list per setting (more step edges)"),
+    live: bool = typer.Option(
+        False, "--live/--dry-run", help="real: write registers, move the arm"
+    ),
+    max_vel: float = typer.Option(1.0, help="rad/s cap per joint (same for sim and real)"),
+    actuator_fit: Path | None = typer.Option(
+        None, help="sim: start the surrogate from this fit (default: the nominal twin)"
+    ),
+    port: str = typer.Option(ACTIVE.port),
+    joint_map: Path = typer.Option(ACTIVE.joint_map),
+    stow_leader: bool = typer.Option(True, "--stow-leader/--no-stow-leader"),
+) -> None:
+    """Servo gain sweep: per setting, write P/I/D + Acceleration, replay motions, park; then
+    step metrics with intervals (runs/gap_sweep/<ts>_<backend>/summary.md). Real + --live needs
+    the operator at the arm; each setting starts and ends parked at rest with torque off."""
+    from robot_manipulator.harness.cli import leader_clear
+    from robot_manipulator.sim.gap import gains as G
+
+    settings = G.load_plan(plan)
+    if only:
+        keep = {x.strip() for x in only.split(",") if x.strip()}
+        unknown = keep - {s.name for s in settings}
+        if unknown:
+            raise typer.BadParameter(f"unknown settings {sorted(unknown)}")
+        settings = [s for s in settings if s.name in keep or s is settings[-1]]
+    motions = [p for name in motion.split(",") for p in _motions(name.strip())] * max(1, reps)
+    if backend not in ("sim", "real"):
+        raise typer.BadParameter("backend must be sim or real")
+    out = REPO / "runs" / "gap_sweep" / f"{datetime.now():%Y%m%d-%H%M%S}_{backend}"
+    out.mkdir(parents=True, exist_ok=True)
+    meta = {
+        "backend": backend,
+        "live": live,
+        "max_vel": max_vel,
+        "motions": [p.stem for p in motions],
+        "actuator_fit": str(actuator_fit) if actuator_fit else None,
+        "settings": [
+            {"name": s.name, "pid": {j: s.gains(j) for j in G.ARM}, "accel": s.accel}
+            for s in settings
+        ],  # fmt: skip
+    }
+    (out / "meta.json").write_text(json.dumps(meta, indent=2) + "\n")
+    with leader_clear(backend, live, stow_leader):
+        per = _sweep(settings, backend, live, motions, max_vel, actuator_fit, port, joint_map, out)
+    if per:
+        G.write_results(out, settings, per, meta)
+        typer.echo((out / "summary.md").read_text())
+    typer.echo(f"-> {out}")
+
+
+def _sweep(settings, backend, live, motions, max_vel, actuator_fit, port, joint_map, out) -> dict:
+    from robot_manipulator.exec.scheduler import SimClock, WallClock
+    from robot_manipulator.harness.backend import LeRobotBackend, SimBackend
+    from robot_manipulator.harness.units import JointMap
+    from robot_manipulator.sim.gap import gains as G
+    from robot_manipulator.sim.model import JOINTS, joint_ranges, load_model
+    from robot_manipulator.sim.randomize import DRConfig
+
+    lo, hi = joint_ranges(load_model(), JOINTS)
+    per: dict = {}
+    for s in settings:
+        typer.echo(
+            f"== {s.name}: " + ", ".join(f"{j}={s.gains(j)}" for j in G.ARM) + f", accel={s.accel}"
+        )
+        sdir = out / s.name
+        sdir.mkdir()
+        if backend == "sim":
+            model = G.surrogate_model(s, actuator_fit)
+            be: Any = G.AccelBackend(
+                SimBackend(model=model, hz=HZ, dr=DRConfig(enabled=False)), s.accel, HZ
+            )
+            clock: Any = SimClock()
+        else:
+            pid = {j: s.gains(j) for j in G.ARM}
+            be = LeRobotBackend(
+                port, JointMap.from_yaml(joint_map), dry_run=not live, pid=pid, accel=s.accel
+            )
+            if be.telemetry is not None:
+                be.telemetry.source = f"gap_sweep_{s.name}" if live else "gap_sweep_dry"
+            clock = WallClock()
+        try:
+            # one file per motion and repetition
+            done = _replay_set(be, clock, backend, live, motions, max_vel, lo, hi, sdir)
+        finally:
+            be.close()  # real live: park at rest, release torque
+        edges: dict[str, list] = {j: [] for j in G.ARM}
+        for f in sorted(sdir.glob("*.npz")):
+            for j, e in G.step_metrics(_load(f), HZ).items():
+                edges[j] += e
+        per[s.name] = edges
+        if len(done) < len(motions):
+            typer.echo(
+                f"{s.name}: stopped after {len(done)}/{len(motions)} motions; ending the sweep"
+            )
+            break
+    return per

@@ -5,4 +5,5 @@
 |---|---|---|---|---|
 | [harness-sim2real](harness-sim2real/CONTEXT.md) | active | 02_twin-calibration | 2026-12-13 | one runtime for skills over fake, sim and real backends |
 | [minilab](minilab/CONTEXT.md) | active | 03_sim-experiment | 2026-12-13 | the arm plays an Arturia MiniLab 3, scored by MIDI |
+| [multi-sim](multi-sim/CONTEXT.md) | active | 03_sim-experiment | 2026-12-13 | train, generate data and evaluate across several simulators |
 | [rig-autoreset](rig-autoreset/CONTEXT.md) | waiting | 03_sim-experiment | 2026-12-13 | pick from the tray, drop into the cylinder, learn on the real arm |
