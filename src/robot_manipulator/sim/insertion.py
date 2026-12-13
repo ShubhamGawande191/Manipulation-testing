@@ -16,6 +16,10 @@ value measured on the real arm (2026-10-18..20), are switched on one at a time a
   board pose vs the arm: 2-9 mm)
 - ``trim``: the settle trim (software integral action, bounded +-4 deg) on top, kept on
   through the slow descent
+- ``search``: the classical baseline for perception error - on contact (the commanded descent
+  keeps going, the peg doesn't), hold the press and run an Archimedean spiral around the
+  estimated hole until the peg drops (no force sensor: contact and the drop are read from the
+  joint encoders, as on the real arm)
 
 Success = the peg reaches ``DEPTH_M`` into the hole within the time limit.
 """
@@ -34,6 +38,7 @@ import mujoco
 import numpy as np
 import typer
 
+from robot_manipulator.eval.stats import mcnemar_p, wilson  # noqa: F401 (re-exported)
 from robot_manipulator.sim.model import (
     ASSET_DIR,
     JOINTS,
@@ -59,6 +64,26 @@ MAX_PEN_MM = 0.2  # an episode deeper than this is a physics failure, not a resu
 FRICTION = 0.35  # printed PLA on PLA; MuJoCo's default 1.0 jams a 45 deg chamfer
 HOLE_XY = np.array([0.22, 0.0])
 HZ = 50.0
+# spiral search: pitch <= the smallest diametral clearance studied, so no pass skips the hole
+SEARCH_PITCH = 0.0005  # m between turns
+SEARCH_SPEED = 0.005  # m/s along the spiral
+SEARCH_R_MAX = 0.0035  # m
+SEARCH_S = 10.0  # s, give up after
+SEARCH_XY_GAIN = 0.1  # per tick, lateral integral during the search (0 = open loop)
+SEARCH_PRESS = 0.0005  # m below the contact height (command frame): sets the normal force
+CONTACT_BAND = 0.002  # m above the fixture top (known from CAD) where a stall is contact
+SEARCH_DROP = 0.0005  # m below the contact height = found the hole
+# peck search (compliant arms: in sliding contact friction pins the peg and the soft wrist tilts
+# it instead of moving it): lift, move in free air, lower, look for a drop; grid <= clearance
+PECK_GRID = 0.0008  # m
+PECK_HOVER = 0.002  # m above the contact height while moving
+PECK_PROBE = 0.0015  # m pushed past the surface height at each point
+PECK_TOL = 0.0004  # m, measured peg within this of the grid point (3 ticks) before lowering
+PECK_CLEAR = 0.0003  # m risen above the contact height = off the surface
+PECK_SPEED = 0.02  # m/s for lift and move
+PECK_LOWER_SPEED = 0.005  # m/s: a fast Cartesian descent curves (the joints lag unequally)
+PECK_WAIT = 4  # ticks to settle before lowering, and at the bottom
+STALL_WINDOW_S = 0.2  # contact = command fell >= 1.5 mm in this window, peg < 0.3 mm
 ROLL = np.radians(-80.0)
 
 app = typer.Typer(add_completion=False, help=__doc__)
@@ -78,6 +103,7 @@ class Factors:
     # b_est = b * model_scale; 0 = off, 1 = exact model, 0.7 / 1.3 = 30 % wrong.
     model_scale: float = 0.0
     chamfer_mm: float = 0.0
+    search: str = ""  # on contact: "slide" (spiral, pressing) or "peck" (lift, move, lower)
     tags: list[str] = field(default_factory=list)
 
 
@@ -280,7 +306,20 @@ def _corrector(model, plant, f: Factors, q0: np.ndarray):
     return correct
 
 
-def run_episode(model, f: Factors, rng, hole_xy=HOLE_XY) -> dict:
+def _peck_points(grid: float = PECK_GRID, r_max: float = SEARCH_R_MAX) -> np.ndarray:
+    """Search offsets on a square grid around the estimate, nearest first (the centre is where
+    the contact happened, so it is skipped)."""
+    n = int(r_max / grid)
+    g = np.array([(i * grid, j * grid) for i in range(-n, n + 1) for j in range(-n, n + 1)])
+    r = np.linalg.norm(g, axis=1)
+    keep = (r > 0) & (r <= r_max)
+    order = np.lexsort((np.arctan2(g[keep, 1], g[keep, 0]), np.round(r[keep], 9)))
+    return g[keep][order]
+
+
+def run_episode(model, f: Factors, rng, hole_xy=HOLE_XY, trace: list | None = None) -> dict:
+    """One scripted insertion. ``trace``: if a list, one row per descent tick is appended
+    (t, phase, commanded tip xy/z, peg bottom xyz; world, m)."""
     from robot_manipulator.ik.analytic import AnalyticIK
 
     ik = AnalyticIK()
@@ -324,24 +363,116 @@ def run_episode(model, f: Factors, rng, hole_xy=HOLE_XY) -> dict:
         q_prev = q_now
     lateral = float(np.linalg.norm(plant.peg_bottom()[:2] - hole_xy))
     # straight-down descent at 1 cm/s, Cartesian via per-tick IK; the trim stays on (bounded)
-    z = top + 0.005
-    for k in range(int(4.0 * HZ)):
-        z = max(z - 0.01 / HZ, top - DEPTH_M - 0.005)
-        q = tip_target(z, est)
+    z, xy, floor = top + 0.005, est.copy(), top - DEPTH_M - 0.005
+    hist: deque = deque(maxlen=int(STALL_WINDOW_S * HZ))  # (z command, peg z, trim): stall test
+    search, search_s, trim_on = None, 0.0, True
+    for k in range(int((4.0 + (SEARCH_S if f.search else 0.0)) * HZ)):
+        zb = plant.peg_bottom()[2]  # encoder FK: the sim's joints are the encoders
+        if search is None:
+            z = max(z - 0.01 / HZ, floor)
+            hist.append((z, zb, trim.copy()))
+            # a stall only counts near the fixture's known top height: reversing the joints at
+            # the start of the descent takes up the play, and the peg also stops following then
+            stalled = (
+                len(hist) == hist.maxlen
+                and hist[0][0] - z >= 0.0015
+                and hist[0][1] - zb < 0.0003
+                and zb < top + CONTACT_BAND
+            )
+            if f.search and stalled and search_s == 0.0:  # one search per episode
+                # contact height in the command frame: peg z + the free-motion following offset
+                # before contact. The trim goes back to its pre-contact value (it wound up
+                # against the wall during the stall window).
+                touch = zb + (hist[0][0] - hist[0][1])
+                trim = hist[0][2].copy()
+                search = {"k0": k, "z_contact": zb, "touch": touch, "theta": 0.0}
+                search["corr"], search["pts"], search["i"] = np.zeros(2), _peck_points(), 0
+                search["phase"], search["wait"] = "lift", 0
+                z = touch - SEARCH_PRESS if f.search == "slide" else z
+        else:
+            elapsed = (k - search["k0"]) / HZ
+            dropped = zb < search["z_contact"] - SEARCH_DROP
+            done = (
+                search["i"] >= len(search["pts"])
+                if f.search == "peck"
+                else SEARCH_PITCH * search["theta"] / (2 * np.pi) > SEARCH_R_MAX
+            )
+            if dropped or done or elapsed > SEARCH_S:
+                search_s = max(elapsed, 1 / HZ)
+                if not dropped:
+                    break
+                search, trim_on = None, True  # found it: carry on straight down from here
+                hist.clear()
+            elif f.search == "slide":  # z held (the press); trim frozen (it winds up in contact)
+                trim_on = False
+                search["theta"] += (
+                    SEARCH_SPEED
+                    / HZ
+                    / max(SEARCH_PITCH * search["theta"] / (2 * np.pi), SEARCH_PITCH)
+                )
+                r = SEARCH_PITCH * search["theta"] / (2 * np.pi)
+                want = est + r * np.array([np.cos(search["theta"]), np.sin(search["theta"])])
+                # in contact the compliant arm walks the tip sideways: close the lateral loop
+                # on the encoder FK (Cartesian integral in x, y only; the press stays open loop)
+                if SEARCH_XY_GAIN > 0:
+                    err = want - plant.peg_bottom()[:2]
+                    search["corr"] = np.clip(search["corr"] + SEARCH_XY_GAIN * err, -0.005, 0.005)
+                xy = want + search["corr"]
+            else:  # peck: lift off, move in free air (the trim tracks there), lower, check drop
+                # phases end on what the encoders say (a soft servo lags its command), with a
+                # timeout each so the time budget stays honest
+                step, ph = PECK_SPEED / HZ, search["phase"]
+                search["wait"] += 1
+                near = zb < search["z_contact"] + 0.0003  # back on the surface
+                trim_on = not (ph == "lower" and near)  # the trim winds up against a contact
+                if ph == "lift":
+                    z = min(z + step, search["touch"] + PECK_HOVER)
+                    if zb > search["z_contact"] + PECK_CLEAR or search["wait"] > 0.5 * HZ:
+                        search["phase"], search["wait"], search["held"] = "move", 0, 0
+                elif ph == "move":
+                    goal = est + search["pts"][search["i"]]
+                    d = goal - xy
+                    n = float(np.linalg.norm(d))
+                    xy = goal if n <= step else xy + d / n * step
+                    ok = n <= step and np.linalg.norm(goal - plant.peg_bottom()[:2]) < PECK_TOL
+                    search["held"] = search["held"] + 1 if ok else 0
+                    if search["held"] >= 3 or search["wait"] > 0.6 * HZ:
+                        search["phase"], search["wait"], search["held"] = "lower", 0, 0
+                else:  # lower to the surface, then probe PECK_PROBE further: a drop = the hole
+                    if near and "probe" not in search:
+                        search["probe"] = z - PECK_PROBE
+                    z = max(z - PECK_LOWER_SPEED / HZ, search.get("probe", search["touch"] - 0.004))
+                    search["held"] = search["held"] + 1 if z <= search.get("probe", -1) else 0
+                    if search["held"] > PECK_WAIT or search["wait"] > 2 * HZ:
+                        search.pop("probe", None)
+                        search["phase"], search["wait"] = "lift", 0
+                        search["i"] += 1
+        q = tip_target(z, xy)
         if q is None:
             break
-        if f.trim and f.trim_descent:
+        if f.trim and f.trim_descent and trim_on:
             trim_step(q)
         plant.step(correct(q) + trim)
+        if trace is not None:
+            phase = "descend" if search is None else search.get("phase", f.search)
+            trace.append((k / HZ, phase, *xy, z, *plant.peg_bottom()))
         if plant.peg_bottom()[2] < top - DEPTH_M:
             pen = 1000 * plant.max_pen
-            return {"ok": True, "lateral_mm": 1000 * lateral, "t": k / HZ, "pen_mm": pen}
+            return {
+                "ok": True,
+                "lateral_mm": 1000 * lateral,
+                "t": k / HZ,
+                "pen_mm": pen,
+                "search_s": search_s,
+            }
     return {
         "ok": False,
-        "reason": "stuck",
+        "reason": "search exhausted" if search_s and search is not None else "stuck",
         "lateral_mm": 1000 * lateral,
         "depth_mm": float(1000 * (top - plant.peg_bottom()[2])),
         "pen_mm": 1000 * plant.max_pen,
+        "t": k / HZ,
+        "search_s": search_s,
     }
 
 
@@ -380,22 +511,36 @@ FACTOR_SETS = {
     "all + settle-only trim": Factors(
         deadband_deg=2.0, lag_ticks=3, soft=True, perception_mm=1.0, trim=True, trim_descent=False
     ),
+    # classical baseline for perception error: spiral search on contact
+    "perception 1mm + slide search": Factors(perception_mm=1.0, search="slide"),
+    "perception 1mm + peck search": Factors(perception_mm=1.0, search="peck"),
+    "perception 2mm + peck search": Factors(perception_mm=2.0, search="peck"),
+    "perception 1mm + soft + trim + peck search": Factors(
+        soft=True, perception_mm=1.0, trim=True, search="peck"
+    ),
+    "all + trim + slide search": Factors(
+        deadband_deg=2.0, lag_ticks=3, soft=True, perception_mm=1.0, trim=True, search="slide"
+    ),
+    "all + trim + peck search": Factors(
+        deadband_deg=2.0, lag_ticks=3, soft=True, perception_mm=1.0, trim=True, search="peck"
+    ),
 }
 
 
-def _cell(job: tuple) -> list[bool]:
+def _cell(job: tuple) -> list[tuple[bool, float, float]]:
     """Episodes ``idx`` of one cell. Episode i always draws from rng([seed, i]): paired across
     rows, chamfers and sweeps, and independent of how the work is split over processes."""
     f, clearance, chamfer, friction, seed, idx = job
     model = build(clearance, chamfer, friction=friction)
     res = [run_episode(model, f, np.random.default_rng([seed, i])) for i in idx]
-    return [(bool(r["ok"]), float(r.get("pen_mm", 0.0))) for r in res]
+    return [(bool(r["ok"]), float(r.get("pen_mm", 0.0)), float(r.get("t", 0.0))) for r in res]
 
 
-def run_cell(f: Factors, clearance, chamfer, friction, n, seed, pool) -> list[tuple[bool, float]]:
+def run_cell(f: Factors, clearance, chamfer, friction, n, seed, pool) -> list[tuple]:
+    """(ok, deepest penetration mm, descent time s) per episode."""
     chunks = [list(range(n))[k :: os.cpu_count() or 1] for k in range(os.cpu_count() or 1)]
     jobs = [(f, clearance, chamfer, friction, seed, c) for c in chunks if c]
-    out = [(False, 0.0)] * n
+    out = [(False, 0.0, 0.0)] * n
     for c, oks in zip([c for c in chunks if c], pool.map(_cell, jobs), strict=True):
         for i, ok in zip(c, oks, strict=True):
             out[i] = ok
@@ -409,14 +554,6 @@ def smoke() -> None:
     for c in (0.5, 1.0, 2.0, 3.0):
         r = run_episode(build(c), Factors(), rng)
         typer.echo(f"clearance {c} mm: {r}")
-
-
-def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
-    """95 % Wilson interval for k successes out of n."""
-    p, d = k / n, 1 + z * z / n
-    c = (p + z * z / (2 * n)) / d
-    h = z * np.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d
-    return max(0.0, c - h), min(1.0, c + h)
 
 
 @app.command()
@@ -435,7 +572,7 @@ def sweep(
     """
     cl = [float(c) for c in clearances.split(",")]
     sets = {k: v for k, v in FACTOR_SETS.items() if not only or k in only.split(",")}
-    rows, outcomes, pens = {}, {}, {}
+    rows, outcomes, pens, times, insert_s = {}, {}, {}, {}, {}
     worst_ok = worst_fail = 0.0
     pool = ProcessPoolExecutor()
     typer.echo(f"n = {n} per cell; 95 % Wilson interval in brackets")
@@ -450,6 +587,11 @@ def sweep(
             p_ok = max([r[1] for r in res if r[0]], default=0.0)
             p_fail = max([r[1] for r in res if not r[0]], default=0.0)
             pens.setdefault(name, []).append([p_ok, p_fail])
+            # time from the start of the descent to insertion (successes): what a search costs
+            insert_s.setdefault(name, []).append([r[2] if r[0] else None for r in res])
+            times.setdefault(name, []).append(
+                float(np.median([r[2] for r in res if r[0]] or [np.nan]))
+            )
             worst_ok, worst_fail = max(worst_ok, p_ok), max(worst_fail, p_fail)
             oks.append(ok)
             rates.append(float(np.mean(ok)))
@@ -458,7 +600,8 @@ def sweep(
         for ok in oks:
             lo, hi = wilson(sum(ok), n)
             cells.append(f"{100 * np.mean(ok):4.0f}% [{100 * lo:2.0f}-{100 * hi:3.0f}]")
-        typer.echo(f"{name:22} " + " ".join(f"{c:>16}" for c in cells))
+        tm = " ".join(f"{t:4.1f}" for t in times[name])
+        typer.echo(f"{name:22} " + " ".join(f"{c:>16}" for c in cells) + f"   median s: {tm}")
     pool.shutdown()
     flag = "OK" if worst_ok <= MAX_PEN_MM else "INVALID: a success went through the walls"
     typer.echo(
@@ -481,6 +624,8 @@ def sweep(
                 "timestep": TIMESTEP,
                 "max_penetration_mm": {"successes": worst_ok, "failures": worst_fail},
                 "penetration_mm": pens,
+                "median_insert_s": times,
+                "insert_s": insert_s,
                 "success": rows,
                 "outcomes": outcomes,
             },
@@ -492,17 +637,6 @@ def sweep(
 
 if __name__ == "__main__":
     app()
-
-
-def mcnemar_p(b: int, c: int) -> float:
-    """Exact two-sided McNemar p-value from the discordant pairs (b: only A ok, c: only B ok)."""
-    from math import comb
-
-    n = b + c
-    if n == 0:
-        return 1.0
-    k = min(b, c)
-    return min(1.0, 2 * sum(comb(n, i) for i in range(k + 1)) / 2**n)
 
 
 @app.command()

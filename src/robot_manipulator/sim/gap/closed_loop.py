@@ -7,7 +7,11 @@ targets and flags (``harness reach --settle``) on both and compare:
 
 - final accuracy: success within 2 cm, median and p90 final distance;
 - hunting: the fraction of episodes in which the ``Oscillation`` guard would trip (replayed
-  offline over the logged q/dq), and command direction reversals per second in the second half.
+  offline over the logged q/dq), and command direction reversals per second in the second half;
+- smoothness: SPARC of the joint-speed norm and log dimensionless jerk of q, over the episode
+  (``eval.smoothness``). On the real arm (n = 20 each) both separate the calm box policy from the
+  hunting fit policy with non-overlapping bootstrap intervals (SPARC -1.77 vs -2.86, LDJ -14.5 vs
+  -16.6); the reversal rate overlaps (box 24 [19-129]/s, bimodal).
 
     uv run gap closed-loop runs/harness/<real_run> runs/harness/<sim_run> ...
 """
@@ -19,6 +23,9 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
+
+from robot_manipulator.eval.smoothness import log_dimensionless_jerk, reversals_per_s, sparc
+from robot_manipulator.eval.stats import bootstrap_ci
 
 SETTLED_AFTER_S = 2.0  # reversals are counted after this, once the reach itself is over
 MIN_STEP = 1e-4  # rad; smaller command changes don't count as a direction
@@ -39,15 +46,18 @@ def _episode(path: Path) -> dict:
         if guard.check({"q": q[k], "dq": dq[k]}, SimpleNamespace(t=time[k])) == "failure":
             tripped_at = float(time[k])
             break
-    late = time[1:] >= SETTLED_AFTER_S
-    step = np.diff(cmd, axis=0)[late]
-    sign = np.where(np.abs(step) < MIN_STEP, 0.0, np.sign(step))
-    flips = 0
-    for j in range(sign.shape[1]):
-        s = sign[:, j][sign[:, j] != 0]
-        flips += int(np.sum(s[1:] != s[:-1]))
-    span = max(float(time[-1] - SETTLED_AFTER_S), 1e-9)
-    return {"tripped_at_s": tripped_at, "cmd_flips_per_s": flips / span}
+    late = time >= SETTLED_AFTER_S
+    hz = (len(time) - 1) / max(float(time[-1]), 1e-9)
+    return {
+        "tripped_at_s": tripped_at,
+        "cmd_flips_per_s": reversals_per_s(cmd[late], hz, MIN_STEP),
+        "sparc": sparc(np.linalg.norm(dq[:, :5], axis=1), hz),
+        "ldj": log_dimensionless_jerk(q[:, :5], hz),
+    }
+
+
+def _median(eps: list[dict], key: str) -> float | None:
+    return float(np.median([e[key] for e in eps])) if eps else None
 
 
 def score_run(run_dir: Path) -> dict:
@@ -65,8 +75,12 @@ def score_run(run_dir: Path) -> dict:
         "success_rate": summary.get("success_rate"),
         "median_cm": 100 * summary["median_final_dist_m"],
         "p90_cm": 100 * summary["p90_final_dist_m"],
+        "guard_trips": int(sum(e["tripped_at_s"] is not None for e in eps)),
         "guard_trip_rate": float(np.mean([e["tripped_at_s"] is not None for e in eps]))
         if eps
         else None,
-        "cmd_flips_per_s": float(np.median([e["cmd_flips_per_s"] for e in eps])) if eps else None,
+        "cmd_flips_per_s": _median(eps, "cmd_flips_per_s"),
+        "sparc": _median(eps, "sparc"),
+        "sparc_ci95": bootstrap_ci([e["sparc"] for e in eps]) if eps else None,
+        "ldj": _median(eps, "ldj"),
     }

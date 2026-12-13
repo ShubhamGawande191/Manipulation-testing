@@ -90,20 +90,21 @@ class AnalyticIK:
 
     def task(self, q: np.ndarray) -> np.ndarray:
         """(fingertip xyz, pitch) of joint vector ``q``: pitch = lift + elbow + wrist_flex."""
-        return np.r_[self.fk.tip(q), q[1] + q[2] + q[3]]
+        return np.append(self.fk.tip(q), q[1] + q[2] + q[3])
 
     def polish(self, q: np.ndarray, target: np.ndarray) -> np.ndarray:
         """Newton steps on pan/lift/elbow/wflex against the full FK (finite-difference Jacobian)."""
         q = q.copy()
         for _ in range(self.polish_iters):
-            e = target - self.task(q)
+            t0 = self.task(q)
+            e = target - t0
             if np.linalg.norm(e[:3]) < 1e-6 and abs(e[3]) < 1e-7:
                 break
             J = np.empty((4, 4))
             for k in range(4):
                 dq = np.zeros(6)
                 dq[k] = 1e-6
-                J[:, k] = (self.task(q + dq) - self.task(q)) / 1e-6
+                J[:, k] = (self.task(q + dq) - t0) / 1e-6
             q[:4] += np.linalg.lstsq(J, e, rcond=None)[0]
         return q
 
@@ -111,12 +112,21 @@ class AnalyticIK:
         return bool(np.all(q[:5] >= self.lo[:5] + margin) and np.all(q[:5] <= self.hi[:5] - margin))
 
     def solve(
-        self, p, phi: float, roll: float = 0.0, seed: np.ndarray | None = None, margin: float = 0.0
+        self,
+        p,
+        phi: float,
+        roll: float = 0.0,
+        seed: np.ndarray | None = None,
+        margin: float = 0.0,
+        polish: bool = True,
     ) -> np.ndarray | None:
-        """The in-limits branch closest to ``seed`` (or the first), polished; None if none."""
+        """The in-limits branch closest to ``seed`` (or the first), polished; None if none.
+        ``polish=False``: the planar-geometry solution only (~mm off; for coarse searches)."""
         p = np.asarray(p, dtype=float)
         target = np.r_[p, phi]
-        sols = [self.polish(q, target) for q in self.branches(p, phi, roll)]
+        sols = self.branches(p, phi, roll)
+        if polish:
+            sols = [self.polish(q, target) for q in sols]
         sols = [q for q in sols if self.within_limits(q, margin)]
         if not sols:
             return None

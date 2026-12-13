@@ -46,7 +46,18 @@ class EncoderDelta:
     tol: int = 3
 
 
-Task = PressKey | KeySequence | PressHold | FaderTarget | EncoderDelta
+@dataclass(frozen=True)
+class Melody:
+    """Notes with onset times (seconds on the episode clock). Each scheduled note is matched to
+    the closest unused note-on of the same pitch within ``window_s``."""
+
+    notes: tuple[int, ...]
+    onsets_s: tuple[float, ...]
+    tol_s: float = 0.05  # a matched note counts as on time within this
+    window_s: float = 0.25
+
+
+Task = PressKey | KeySequence | PressHold | FaderTarget | EncoderDelta | Melody
 
 
 @dataclass
@@ -57,6 +68,11 @@ class ScoreResult:
     velocity_error: float | None = None  # MAE vs target velocity, matched notes only
     cc_error: float | None = None  # |final - target| (fader) or |net - delta| (encoder)
     time_to_success_s: float | None = None
+    timing_mae_s: float | None = None  # melody: mean |onset error| over matched notes
+    timing_max_s: float | None = None  # melody: worst |onset error| over matched notes
+    notes_matched: int | None = None  # melody: scheduled notes that were played (any timing)
+    notes_on_time: int | None = None  # melody: matched within tol_s
+    extra_notes: int | None = None  # melody: note-ons that match no scheduled note
 
 
 def _note_ons(events: list[MidiEvent]) -> list[MidiEvent]:
@@ -103,6 +119,28 @@ def _hold_spans(events: list[MidiEvent], note: int, t_end: float) -> list[tuple[
     if t_on is not None:
         spans.append((t_on, t_end))
     return spans
+
+
+def match_melody(task: Melody, events: list[MidiEvent]) -> list[float | None]:
+    """Onset error (played - scheduled, seconds) per scheduled note, None where it was missed.
+    Greedy in schedule order: the closest unused note-on of that pitch inside the window."""
+    ons = _note_ons(events)
+    used: set[int] = set()
+    errors: list[float | None] = []
+    for note, t in zip(task.notes, task.onsets_s, strict=True):
+        best, best_d = None, task.window_s
+        for i, e in enumerate(ons):
+            if i in used or e.number != note:
+                continue
+            d = abs(e.t - t)
+            if d <= best_d:
+                best, best_d = i, d
+        if best is None:
+            errors.append(None)
+        else:
+            used.add(best)
+            errors.append(ons[best].t - t)
+    return errors
 
 
 def score(task: Task, events: list[MidiEvent], t_end: float | None = None) -> ScoreResult:
@@ -182,6 +220,28 @@ def score(task: Task, events: list[MidiEvent], t_end: float | None = None) -> Sc
             success=err <= task.tol,
             cc_error=float(err),
             time_to_success_s=trace[-1].t if err <= task.tol else None,
+        )
+
+    if isinstance(task, Melody):
+        errors = match_melody(task, events)
+        hit = [abs(e) for e in errors if e is not None]
+        on_time = int(sum(e <= task.tol_s for e in hit))
+        extra = len(ons) - len(hit)
+        n = len(task.notes)
+        # F1 over note events: a played note is correct when it matched a scheduled one
+        precision = len(hit) / len(ons) if ons else 0.0
+        recall = len(hit) / n if n else 0.0
+        f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
+        return ScoreResult(
+            task=f"melody:{n}notes",
+            success=on_time == n and extra == 0,
+            key_press_f1=f1,
+            time_to_success_s=t_end if on_time == n and extra == 0 else None,
+            timing_mae_s=float(np.mean(hit)) if hit else None,
+            timing_max_s=float(np.max(hit)) if hit else None,
+            notes_matched=len(hit),
+            notes_on_time=on_time,
+            extra_notes=extra,
         )
 
     raise TypeError(f"unknown task type: {type(task)!r}")

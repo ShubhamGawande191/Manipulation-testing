@@ -1,0 +1,22 @@
+# Auto-reset rig geometry, follower base frame (m; x forward, y left, z up; table top z = -0.0275).
+# How each number was measured, so it can be re-checked:
+tray:
+  # inner flat floor (inside the sloped walls), from the calibrated overhead camera at floor_z.
+  # 2026-11-14: re-placed tray and cylinder were found back here (cylinder rim template match vs the
+  # 2026-11-01 frame: 0.4 cm). Earlier that day they sat at a second spot, +0.3 cm x / +2.8 cm y
+  # (cylinder +2.4 cm y): x [0.181, 0.375], y [-0.022, 0.146], rim [0.267, -0.086].
+  x: [0.178, 0.372]
+  y: [-0.05, 0.118]
+  # closed-fingertip contact onset at two points (rig probe, runs/rig/20261101-122601_probe):
+  # the tip falls behind the command at z ~ -0.026 / -0.027 (table: -0.0275). The fingers and links
+  # flex, so contact is a lag onset, not a stall.
+  floor_z: -0.025
+cylinder:
+  # rim ellipse in the overhead image + the base outline under it (perspective fit, +-2 cm in height)
+  rim_center_xy: [0.267, -0.110]
+  rim_z: 0.085            # ~0.11 m above the table
+  radius: 0.038
+  height_uncertainty: 0.02
+keepout:
+  leader: {x_max: 0.12, y_min: 0.17}   # blue leader arm, folded at the table's left corner
+safe_transit_z: 0.15     # fingertip height for moves between the tray and the cylinder

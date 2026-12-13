@@ -66,3 +66,4 @@ runs/
 
 # Lab board tasks that must stay private
 .colony/tasks.private.yaml
+MUJOCO_LOG.TXT

@@ -248,6 +248,8 @@ def run_reach(
         if sim_be is not None:
             sim_be.close()
 
+    from robot_manipulator.eval.stats import wilson
+
     write_records(records, run_dir / "episodes.parquet")
     succ = [e for e in episodes if e["success"]]
     summary = {
@@ -257,6 +259,7 @@ def run_reach(
         "policy": str(policy_path),
         "n_episodes": len(episodes),
         "success_rate": len(succ) / len(episodes) if episodes else 0.0,
+        "success_ci95": list(wilson(len(succ), len(episodes))),
         "mean_final_dist_m": float(np.mean([e["final_dist_m"] for e in episodes])),
         "mean_time_to_success_s": (
             float(np.mean(times))

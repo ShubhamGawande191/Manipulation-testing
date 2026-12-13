@@ -93,3 +93,16 @@ def test_onnx_matches_sb3_deterministic_predict(smoke_run):
         sb3_action, _ = model.predict(x[None], deterministic=True)
         onnx_mean = sess.run(None, {"obs": x[None]})[0]
         np.testing.assert_allclose(np.clip(onnx_mean, -1.0, 1.0), sb3_action, atol=1e-4)
+
+
+def test_dr_extra_parses_play_and_payload():
+    from robot_manipulator.sim.train_reach import _dr_extra
+
+    assert _dr_extra("", 0.0, None) == {}
+    e = _dr_extra("0.3,1,1,0.7,0", 0.088, 0.3)
+    assert e == {
+        "play_deg": (0.3, 1.0, 1.0, 0.7, 0.0),
+        "quant_deg": 0.088,
+        "gripper_payload_kg": (0.0, 0.3),
+    }
+    assert _dr_extra("1", 0.0, None)["play_deg"] == (1.0,) * 5

@@ -171,6 +171,8 @@ class ReachEnv(gym.Env):
         self._delay = 0
         self._max_step: float | None = None
         self._bias = np.zeros(N_ARM)
+        self._play = np.radians(np.asarray(self.dr.play_deg, dtype=np.float64))
+        self._engaged = HOME_ARM.copy()  # play-operator output (what the actuator is sent)
         self._step = 0
 
     # ---- observation -----------------------------------------------------------------
@@ -181,6 +183,9 @@ class ReachEnv(gym.Env):
     def _measure(self, rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
         q = self.data.qpos[self._qadr[:N_ARM]].copy()
         dq = self.data.qvel[self._dof[:N_ARM]].copy()
+        if self.dr.quant_deg > 0:
+            step = np.radians(self.dr.quant_deg)
+            q = np.round(q / step) * step
         if self.dr.enabled:
             q = q + self._bias + rng.normal(0.0, self.dr.obs_noise_q, N_ARM)
             dq = dq + rng.normal(0.0, self.dr.obs_noise_dq, N_ARM)
@@ -201,10 +206,13 @@ class ReachEnv(gym.Env):
             self._delay = int(rng.choice(choices))
             self._bias = rng.uniform(-self.dr.joint_bias, self.dr.joint_bias, N_ARM)
             self._max_step = float(rng.uniform(*self.dr.vel_cap_rad_s)) / HZ
+            play = np.radians(np.asarray(self.dr.play_deg, dtype=np.float64))
+            self._play = play * rng.uniform(*self.dr.play_scale, N_ARM)
         else:
             self._delay = int(choices[0])
             self._bias = np.zeros(N_ARM)
             self._max_step = None
+            self._play = np.radians(np.asarray(self.dr.play_deg, dtype=np.float64))
         mujoco.mj_setConst(self.model, self.data)
 
         _, ee_target = self.fk.sample_reachable(
@@ -222,6 +230,7 @@ class ReachEnv(gym.Env):
 
         q_meas, dq_meas = self._measure(rng)
         self._q_cmd = q_meas.copy()  # command starts from what the sensor reports
+        self._engaged = self._q_cmd.copy()
         self.data.ctrl[self._act[:N_ARM]] = self._q_cmd
         self.data.ctrl[self._act[N_ARM]] = GRIPPER_HOLD
 
@@ -240,7 +249,9 @@ class ReachEnv(gym.Env):
         else:
             a_exec = a
         self._q_cmd = integrate_command(self._q_cmd, a_exec, self.box, self._max_step)
-        self.data.ctrl[self._act[:N_ARM]] = self._q_cmd
+        # servo play: the actuator follows the command only once it moves past the slack
+        self._engaged = np.clip(self._engaged, self._q_cmd - self._play, self._q_cmd + self._play)
+        self.data.ctrl[self._act[:N_ARM]] = self._engaged
         self.data.ctrl[self._act[N_ARM]] = GRIPPER_HOLD
         for _ in range(self.n_substeps):
             mujoco.mj_step(self.model, self.data)

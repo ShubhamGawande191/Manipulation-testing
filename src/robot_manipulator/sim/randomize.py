@@ -32,6 +32,12 @@ class DRConfig:
     obs_noise_q: float = 0.005  # rad
     obs_noise_dq: float = 0.05  # rad/s
     joint_bias: float = 0.02  # rad, per-episode offset on measured q
+    # servo play (approach-dependent stop) per arm joint, deg, CMD order; a play operator between
+    # the command and the actuator (same as SimBackend --play-deg). Measured on the home arm:
+    # 0.3/1/1/0.7/0. Scaled per episode by play_scale under DR. Zeros = off.
+    play_deg: tuple[float, ...] = (0.0, 0.0, 0.0, 0.0, 0.0)
+    play_scale: tuple[float, float] = (0.5, 1.5)
+    quant_deg: float = 0.0  # encoder step on measured q (STS3215: 360/4096 = 0.088); 0 = off
 
 
 @dataclass

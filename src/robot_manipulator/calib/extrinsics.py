@@ -93,6 +93,7 @@ class TipFK:
         self.d = mujoco.MjData(self.m)
         self.site = mujoco.mj_name2id(self.m, mujoco.mjtObj.mjOBJ_SITE, EE_SITE)
         self.body = int(self.m.site_bodyid[self.site])
+        self._adr = None
         self._pose(np.zeros(6))
         tool_x = self.d.body("pinc_base").xmat.reshape(3, 3)[:, 0]  # palm -> fingertips
         tip = self.d.site_xpos[self.site] + TIP_OFFSET_M * tool_x
@@ -103,11 +104,22 @@ class TipFK:
     def _pose(self, q: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         import mujoco
 
-        from robot_manipulator.sim.model import JOINTS, apply_joint_couplings, joint_qpos_adr
+        from robot_manipulator.sim.model import (
+            JOINTS,
+            JointCouplings,
+            apply_joint_couplings,
+            joint_qpos_adr,
+        )
 
+        if self._adr is None:  # cached: IK polish calls this thousands of times per plan
+            self._adr = joint_qpos_adr(self.m, JOINTS)
+            try:
+                self._couple = JointCouplings(self.m)
+            except ValueError:
+                self._couple = lambda d: apply_joint_couplings(self.m, d)
         self.d.qpos[:] = self.m.qpos0
-        self.d.qpos[joint_qpos_adr(self.m, JOINTS)] = q
-        apply_joint_couplings(self.m, self.d)
+        self.d.qpos[self._adr] = q
+        self._couple(self.d)
         mujoco.mj_kinematics(self.m, self.d)
         return self.d.xpos[self.body].copy(), self.d.xmat[self.body].reshape(3, 3).copy()
 

@@ -48,6 +48,8 @@ def _check_q(q: np.ndarray) -> np.ndarray:
     q = np.asarray(q, dtype=np.float64).reshape(-1)
     if q.shape != (N,):
         raise ValueError(f"expected {N} joint targets, got shape {q.shape}")
+    if not np.all(np.isfinite(q)):  # e.g. a failed IK (None) turned into NaN upstream
+        raise ValueError(f"non-finite joint target {q}")
     return q
 
 
@@ -149,6 +151,8 @@ class SimBackend:
         self._play[: N - 1] = np.radians(np.broadcast_to(np.asarray(play_deg, float), (N - 1,)))
         self._quant = np.radians(quant_deg)
         self._engaged = np.zeros(N)
+        # called with (model, data) after every physics substep (e.g. the sim MIDI emitter)
+        self.substep_hook: Callable[[Any, Any], None] | None = None
         self._viewer = None
         if viewer:
             import mujoco.viewer
@@ -222,6 +226,8 @@ class SimBackend:
         self.data.ctrl[self._act] = q
         for _ in range(self.n_substeps):
             self._mj.mj_step(self.model, self.data)
+            if self.substep_hook is not None:
+                self.substep_hook(self.model, self.data)
         if self._viewer is not None:
             self._viewer.sync()
 

@@ -116,3 +116,29 @@ def apply_joint_couplings(model: mujoco.MjModel, data: mujoco.MjData) -> None:
         x = data.qpos[a2] - model.qpos0[a2]
         c = model.eq_data[i][:5]
         data.qpos[a1] = model.qpos0[a1] + c[0] + c[1] * x + c[2] * x**2 + c[3] * x**3 + c[4] * x**4
+
+
+class JointCouplings:
+    """`apply_joint_couplings` with the coupling table precomputed (vectorised), for hot loops
+    (IK polish runs FK thousands of times per plan). Couplings are chained only one level deep
+    here (finger joints follow ``gripper``), which a single vectorised pass handles."""
+
+    def __init__(self, model: mujoco.MjModel) -> None:
+        idx = [
+            i
+            for i in range(model.neq)
+            if model.eq_type[i] == mujoco.mjtEq.mjEQ_JOINT and model.eq_active0[i]
+        ]
+        self.a1 = model.jnt_qposadr[model.eq_obj1id[idx]]
+        self.a2 = model.jnt_qposadr[model.eq_obj2id[idx]]
+        if len(set(self.a1) & set(self.a2)):
+            raise ValueError("chained joint couplings: use apply_joint_couplings")
+        self.c = model.eq_data[idx, :5].copy()
+        self.q01, self.q02 = model.qpos0[self.a1].copy(), model.qpos0[self.a2].copy()
+
+    def __call__(self, data: mujoco.MjData) -> None:
+        x = data.qpos[self.a2] - self.q02
+        c = self.c
+        data.qpos[self.a1] = (
+            self.q01 + c[:, 0] + x * (c[:, 1] + x * (c[:, 2] + x * (c[:, 3] + x * c[:, 4])))
+        )

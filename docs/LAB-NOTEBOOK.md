@@ -4,6 +4,305 @@ Dated entries: what we tried, what came out (with n and intervals), what was wro
 decided what we did. This is the raw material for the blog posts; the runbook holds the procedures,
 `.colony/tasks.yaml` holds what's next. Negative results and our own mistakes go in here too.
 
+## 2026-11-14
+
+**MiniLab 3 sim environment, first version (CPU). Everything about the keyboard is a DRAFT: no dimension,
+spring, trigger point or MIDI number has been measured on the real device yet (`config/minilab.yaml`,
+`measured: false`).** These numbers say the pipeline works end to end and which design choices matter; they
+are not a prediction for the real arm.
+
+- What was built: `sim/minilab.py` (config -> MJCF: 25 sprung key hinges, 4 fader slides, 8 endless encoder
+  hinges, static pads), `sim/minilab_midi.py` (joint positions -> the same `MidiEvent`s as `io/midi.py`, so
+  `eval/scorer.py` is the one scoring path), `sim/minilab_press.py` (`uv run minilab-sim build|reach|press|suite`),
+  `io/midi_map.py` (`uv run midi-map`, records the real device's notes/CCs). Scene = calibrated twin
+  (`actuator_fit_a075` + play 0.3/1/1/0.7/0 deg + 0.088 deg quantisation) + keyboard.
+- The USD in `assets/` has joints for the 25 keys only. Pads, encoders and faders are static meshes there, so
+  their joints are ours. Its key physics are labelled estimates (0.6 / 0.3 N.m/rad, about 70 g at the front
+  edge at bottom-out).
+- Placement (kinematics only, `minilab-sim reach`): all 25 keys have a straight-down press plan with the
+  keyboard centre 0.24-0.26 m in front of the base, y within +-3 cm, keys facing the arm. Closer than 0.24 m
+  the middle keys are lost (too near the base); beyond 0.27 m the end keys need a tilted tool. Config uses 0.25.
+- Scripted press = IK hover, straight down at 30 mm/s until the note sounds (max 12 mm past bottom-out), hold,
+  retreat. Results on the twin, all 25 keys, keyboard pose error drawn per episode (sd xy / yaw), same seeds
+  across variants. "Clean" = the target note and no other note.
+
+  | variant | pose error | success | clean |
+  |---|---|---|---|
+  | full method | none | 25/25 [87-100 %] | 25/25 [87-100 %] |
+  | full method | 2 mm / 1 deg | 194/200 = 97 % [94-99] | 176/200 = 88 % [83-92] |
+  | full method | 4 mm / 1 deg | 195/200 = 98 % [94-99] | 149/200 = 75 % [68-80] |
+  | white keys pressed 5 mm further back (x 0.090) | 2 mm / 1 deg | 194/200 [94-99] | 139/200 = 70 % [63-75] |
+  | + no wrist-roll alignment | none | 23/25 [75-98] | 14/25 [37-73] |
+  | + no wrist-roll alignment | 2 mm / 1 deg | 180/200 = 90 % [85-93] | 94/200 = 47 % [40-54] |
+  | + open loop, 2 mm overpress | none | 13/25 [33-70] | 13/25 [33-70] |
+  | + open loop, 2 mm overpress | 2 mm / 1 deg | 85/200 = 43 % [36-49] | 61/200 = 31 % [25-37] |
+
+  The last four rows were run at press x 0.090, so they pair with the fourth row, not the second. Paired vs that
+  row (n = 200): no roll alignment loses 14 successes and gains 0 (McNemar p = 1e-4), clean 47 vs 2; open loop
+  loses 109 and gains 0 (p = 3e-33), clean 87 vs 9. The 0.090 -> 0.095 comparison used different pose draws
+  (the aim point changes the RNG use only through the config, seeds equal), treat it as unpaired.
+- Why each choice matters:
+  - Stop on note-on: the twin's servos are about 8x softer than the nominal model and have no integral term, so
+    a command 2 mm past bottom-out leaves every black key and both end keys unplayed. With the stop, the command
+    ends a median 3.2-3.8 mm past bottom-out on the twin, and 1.6 mm *before* it with nominal servos.
+  - Wrist roll: the two closed PincOpen fingertips form a patch about 32 x 18 mm. Unless its long side runs along
+    the key, it lies diagonally across the neighbours once the arm pans (9 of 25 keys double-trigger at zero pose
+    error).
+  - Aim: the patch centre is ~5 mm to the side of the IK tip point (`finger_offset_m`). This comes from the
+    finger meshes and needs checking on the real gripper.
+- Known failures of the full method: with pose error the white keys still double-trigger (120 white-key trials
+  account for all 24 unclean presses at 2 mm; black keys 80/80 clean). The patch is 18 mm wide on a 20.4 mm key,
+  about +-1 mm of slack. Notes 48 and 72 fail 6/16 at 2 mm: the finger lands on the chassis side cheek, which the
+  draft model puts 5 mm above the key tops. Whether the real cheek is that high is on the measurement list.
+- Our own bugs on the way: (1) the first reach table showed zero straight-down placements; the cause was a
+  shared "ready" pose the arm cannot reach at 90 deg pitch, not the keys. (2) Keys rested 14 % (white) into
+  their travel against soft default joint limits; with stiffer limits the black keys then chattered (spring-mass
+  resonance near the 5 ms step). Fixed with limit `solref 0.01` and hinge armature that about doubles key
+  inertia. That armature is numerical, so sim MIDI velocities are not meaningful yet (median 15-16 on the twin).
+  All rows above were rerun after these fixes.
+- Not done: fader and encoder tasks in sim with the arm (only joint + MIDI unit tests), contact re-validation
+  against anything real, the Playground/Warp port, any real-arm run. Scorer note: `EncoderDelta` measures from
+  the first CC event, so it reads one step less than the knob actually moved.
+- Runs: `runs/minilab_sim/` (`D_px095_*` = final config; `px090_*` = the ablations).
+
+**MiniLab sim: fader and encoder skills (same day, same caveat: every keyboard number is an unmeasured
+draft, and so are the fader friction, knob friction and counts per turn).** `sim/minilab_cc.py`,
+`uv run minilab-sim fader|encoder|cc-suite`. Both steer the lowest point of the closed fingers along straight
+lines in the keyboard frame and stop on the CC stream.
+
+- Correction to the entry above: the 0.24-0.26 m placement band was computed with the white keys pressed at
+  x 0.090. At the final 0.095 the all-25-keys-straight-down band is 0.25-0.28 m (at 0.24 two keys are lost).
+  The config stays at 0.25, which is now the near edge of the band. Key-press results rechecked after today's
+  changes: 25/25 clean; 194/200, 176 clean at 2 mm / 1 deg (unchanged).
+- Reach: no fader and no encoder can be reached with the tool pointing straight down at this placement, so
+  both skills work with the tool tilted (50 deg for faders, 60 deg for encoders). A tilted tool puts one
+  fingertip 5.5-7.6 mm higher than the other, and most of the design follows from that.
+- Results on the twin, 80 trials each, random targets (fader: random start and target at least 10 counts
+  apart; encoder: +-4..30 counts), same seeds across rows. "Clean" = success, no other control moved, no pad
+  touched.
+
+  | task | variant | pose error | success | clean | median error (CC) |
+  |---|---|---|---|---|---|
+  | fader | closed loop | none | 80/80 [95-100 %] | 80/80 | 1.0 |
+  | fader | closed loop | 2 mm / 1 deg | 80/80 [95-100] | 78/80 [91-99] | 0.7 |
+  | fader | closed loop | 4 mm / 1 deg | 80/80 [95-100] | 69/80 [77-92] | 0.6 |
+  | fader | open loop, calibrated offsets | none | 39/80 = 49 % [38-60] | 39/80 | 3.7 |
+  | fader | open loop, calibrated offsets | 2 mm / 1 deg | 34/80 = 43 % [32-53] | 33/80 | 5.0 |
+  | fader | closed loop, nominal servos | none | 80/80 | 80/80 | 0.8 |
+  | encoder | closed loop | none | 80/80 [95-100] | 80/80 | 0.9 |
+  | encoder | closed loop | 2 mm / 1 deg | 78/80 = 98 % [91-99] | 78/80 | 0.9 |
+  | encoder | closed loop | 4 mm / 1 deg | 70/80 = 88 % [78-93] | 70/80 | 0.9 |
+  | encoder | open loop, rolling without slip | none | 0/80 [0-5] | 0/80 | 12.2 |
+  | encoder | open loop, rolling without slip | 2 mm / 1 deg | 0/80 [0-5] | 0/80 | 12.0 |
+  | encoder | closed loop, nominal servos | none | 80/80 | 80/80 | 1.2 |
+
+  Paired closed vs open loop (McNemar): fader 41 vs 0 discordant at zero error (p = 9e-13), 46 vs 0 at 2 mm;
+  encoder 80 vs 0 and 78 vs 0. The open-loop fader baseline knows the true start value and uses contact
+  offsets calibrated from closed-loop runs, so it is a fair "position only" baseline. The open-loop encoder
+  baseline assumes rolling without slip and turns the knob roughly half as far as it should.
+- Fader skill: come down between the pads and the cap (about 1 mm to spare each side), push away past the
+  target, climb forwards over the cap, pull back to the target. Why always finish with a pull: when pushing
+  away, the higher fingertip hangs over the far side of the cap and drags it back 5-11 counts when the arm
+  leaves. After a pull nothing is beyond the cap.
+- Encoder skill: lay the finger against the side of the knob that has free space (player side for the near
+  row, the back for the far row) and move sideways +-6 mm so the knob rolls along it; return strokes are made
+  clear of the knob. Start just outside and step in 1.5 mm after each stroke that turns the knob fewer than
+  4 counts. Median 3 strokes.
+- Failures. Fader: no failed targets; at 4 mm pose error 11/80 runs also dragged the neighbouring fader (the
+  fingertip is 17 mm wide in a 21 mm lane). Encoder: all failures are "weak strokes": the search ran to its
+  deepest pass and the knob barely turned or turned the wrong way (2/80 at 2 mm, 10/80 at 4 mm, both rows).
+- Things that did not work, and bugs of ours:
+  - First encoder version squeezed the finger between two knobs: it turned the neighbour and ran away. The
+    free-side stroke replaced it.
+  - A touch probe that feels for the knob through servo lag made things worse (76/80 at zero error, 40/80 with
+    nominal servos, which do not lag). Removed.
+  - Flipping the stroke direction after any wrong-way count caused runaways under pose error (one trial ended
+    154 counts off). Now it flips once, and only after 5 counts the wrong way.
+  - Backing straight off after a stop: the reversal takes up servo play, the fingertip dips ~3 mm and hooks
+    the fader cap. With nominal servos a level retreat after a pull dragged the cap by friction instead (8/80).
+    The retreat now rises at 45 deg.
+  - The wrist-roll alignment used for key presses assumed a vertical tool and silently failed for a tilted
+    one; it now searches for the roll angle. Side effect: tilted key presses are planned further out than
+    before (not evaluated in physics).
+  - The emitter's encoder had no detents and chattered on a count boundary (hundreds of events per turn);
+    it now has hysteresis (`detent_hysteresis`, a guess).
+- Not done / limits: the scorer's `EncoderDelta` still reads one count low (the skill aims for the true
+  delta). Knob and fader friction are guesses, and the rolling stroke depends on them. Pads are static in
+  the model, so a finger resting on a pad is only counted, not heard. No real-arm run.
+- Runs: `runs/minilab_sim/fader_*`, `enc_*` (`cl` = closed loop, `ol` = open loop), `keys_recheck_*`.
+
+**MuJoCo 3.15.0 -> 4.0.1, plus MuJoCo Playground 1.0.1 (`playground[rl]`) in the `sim` extra.**
+mjlab 1.6.0 was ruled out because it pins `mujoco~=3.11`. Playground needs MuJoCo >= 4.0 and runs on MuJoCo Warp + torch, with
+rsl-rl PPO. It ships `SO101PickCube`/`SO101PickCubeVision` and an SO-101 sysid task.
+
+- Tests: 321 passed, the same as on 3.15.
+- Open-loop twin: `gap compare runs/gap/20261018-125035_real --fitted` gave the same per-joint RMSE on both
+  versions (210 values, max |diff| 3e-17). The actuator fit carries over unchanged.
+- Contact physics changed. With the same bench MJCF and the same sinusoidal ctrl, the arm diverges by 2.7e-3 rad after
+  0.5 s and 0.2 rad after 10 s (4.0 vs 3.15). A 1e-9 initial perturbation within 4.0 gives 1.8e-10 and 1.5e-6
+  at the same times. So this is a systematic change, not chaotic sensitivity. Arm-only scene without the table: identical
+  for the first 0.5 s, 4e-2 rad apart after 10 s.
+- Does it matter for results? We ran `ppo_2M_s0` on the training twin (DR on, seeds 10000..10199), paired:
+  3.15 143/200 = 72 % [65-77] vs 4.0.1 146/200 = 73 % [66-79]. Discordant 5 vs 8, McNemar p = 0.58,
+  187/200 identical outcomes. The unstable count was 14 vs 15 (2 ms step). We found no evidence of a difference, but at n=200 we can only
+  rule out shifts of about +-6 pp.
+- Playground GPU smoke test: `SO101PickCube` with 1024 worlds on the RTX 3060 ran at ~57k env steps/s (0.42 s per
+  iteration). That is 120x our 14-worker SB3 rig setup (481 fps), but on a different, simpler task. Peak RSS was 2.7 GB.
+  The first launch spends ~1.5 min compiling Warp kernels.
+
+**Rig back on (tray reset by the user). The first live `rig snapshot` aborted.** On the first move (rest -> HOME),
+wrist_flex stuck at ~39 deg against a 15 -> 0 deg command. The servo drew 3.7 A and the 12 V bus sagged to 10.3 V,
+so the voltage guard (10.8 V) stopped the run and parked. At rest the bus reads 12.0 V; sag vs total current
+r = -0.99, so it is load-driven, and the root cause is the stall, not the PSU. The fingertip (FK of the measured
+joints) stopped at x 0.24, z 0.03 m while the command went on to z 0.15. The cause is unknown: something on the
+gripper or the wrist cable is catching. Telemetry: runs/telemetry/20261114-170034_harness_live.parquet.
+Cause found with a live wrist-only sweep: the gripper was **open at rest**. With it closed, wrist_flex goes 83 -> 0 deg
+freely (~20 mA, lag <= 2.4 deg). Fix: `RigArm.home()` now closes the gripper first when the fingertip is below z 0.
+The next live snapshot arrived cleanly. Edge registration against the 2026-11-01 frame shows the tray is now **~3 cm
+toward +y (the robot's left)**, rotated ~1 deg, from `config/rig.yaml`, so detection picks up the lip and shadows (7 blobs
+for 5 objects). Either slide the tray back or re-measure rig.yaml (the twin uses it too) before running picks.
+User: the new tray spot is reproducible, so `config/rig.yaml` now follows it. Tray +0.3 cm x / +2.8 cm y, cylinder
+rim +2.4 cm y (edge/template registration against the 2026-11-01 frame; detection on today's frame then finds the
+5 real blobs). The 18 cm front-lip strip also appears in the 2026-11-01 frame; it is an old artifact and `_valid` drops it.
+Twin eval of `ppo_2M_s0` (trained on the old geometry), paired seeds 10000..10199: old tray 146/200 = 73 % [66-79],
+new tray 135/200 = 68 % [61-74], discordant 24 vs 13, McNemar p = 0.10. A possible drop of ~5 pp, not significant at
+n=200. Retraining on the new geometry is an option if the real rate is poor.
+After a reboot (22:35) the follower board and both eMeet cameras did not enumerate on USB, so the live run waits.
+Devices replugged (23:00). The tray and cylinder were back at the **original** 2026-11-01 spot (cylinder rim within
+0.4 cm), so `rig.yaml` was reverted to the original values; the second spot is kept as a comment.
+First live zero-shot learned picks (`ppo_2M_s0`, no learning): **2 attempts, 2 drag aborts**, 0/2. Attempt 1:
+target (0.301, 0.042), 5.9x2.8 cm, 19 policy steps, closed tip at z -0.027 (table level). Attempt 2:
+target (0.311, 0.054), a 7.6x4.6 cm blob (likely two touching objects), 25 steps, tip z -0.025. Both lifts lagged the
+command, i.e. the gripper was pulling something anchored. **Own protocol bug:** attempt 2 should not have run. I
+appended a live `rig pick` to an inspection command by mistake; it was stopped with SIGINT after the attempt
+and parked. A drag abort should stop the session until a human has looked at the rig.
+Runs: runs/rig/20261114-230009_pick, runs/rig/20261114-230117_pick.
+Telemetry analysis (offline): both grasps **closed on nothing**. The gripper went fully open, the fingertip reached
+the floor (FK z -3.0 cm, 0.4-0.7 cm from the detected centre), and the jaws closed to -3 deg (empty, < 60 mA). The
+"drag" was a **false alarm**: the hover lag (gravity sag) is 9-11 mm, it shrinks to 1-5 mm while the fingers press on
+the floor, and lifting off restores it (+6 mm). Shoulder current stayed < 50 mA. The 2026-11-01 free lift with an
+empty, closed gripper shows the same lag growth (3 -> 15-18 mm). Fix in `rig/grasp_policy.py`: check for drag only
+while something is in the jaws (q < q_empty - 0.12, the rule in scripted.py), with the baseline lag taken from the
+free-air hover. Still open: why the jaws closed on nothing.
+User observation of the two live attempts: the fingers came down **a bit behind the object** (on the robot side)
+and **too top-down**; a slightly tilted approach would have worked. That matches the logs: closed-tip FK 0.4 cm short
+in x (likely more in reality, since link/gear flex is invisible to the encoders), planned pitch 80 deg (the planner takes
+the steepest feasible pitch).
+Twin check of `ppo_2M_s0` with a cap on the planned pitch (paired, seeds 10000..10199): steepest 146/200 = 73 % [66-79]
+(planned 70/80/90 deg: 67/70/87 %); cap 70 deg 126/200 = 63 % [56-69] (discordant 36 vs 16, p = 0.008); cap 60 deg
+81/200 = 40 % [34-47] (p 2e-13). The policy only saw steep approaches in training, so tilt is out of distribution for it;
+the twin cannot reproduce the real "short" error. Next: `planner max_pitch` + `GraspDR.pitch_cap_deg` (per-episode cap
+60-90 deg); fine-tune `ppo_tilt_ft1M_s0` from ppo_2M_s0 (1M steps) so tilted grasps are in distribution, then eval
+with fixed caps.
+
+## 2026-11-01
+
+**Auto-reset rig, first live pick: it moved the rig, and the verifier called it a success.**
+Task:
+- pick an object from the tray and drop it into the white cylinder, which returns it to the tray;
+- scripted (`uv run rig pick`) as the baseline and demo generator, not the controller.
+
+Attempt 1 (`runs/rig/20261101-124900_pick`):
+- The target was a small blob in the tray's back corner, 1.5 cm from the side wall.
+- The jaws closed toward that wall, closed on it (gripper stalled at -0.75 rad: "holding"), and
+  lifting and swinging to the cylinder dragged the tray about 30 deg off square. The tray now
+  hangs off the table edge, and the ball rolled onto the floor.
+- The verifier said **success**: 5 blobs before, 5 after, target spot vacated. Counts alone
+  can't tell a rearranged scene from a reset.
+- The sustained-load guard (900 permille for 1.5 s) did not trip.
+
+Fixes, none live-tested yet:
+- `jaw_plan`: the open fingertips (assumed half-span 5 cm) must stay on the tray floor, else the
+  object is skipped. Of today's 6 blobs, only the cube and T-piece qualify; the back-wall
+  objects need a push primitive.
+- The first 3 cm of the lift are slow, and the run aborts if the tip lag grows > 6 mm
+  (probe data: free motion +2 mm, contact +5-8 mm).
+- `rig_changed`: CIELAB change on the tray walls/rim + cylinder (objects masked out) against the
+  run's first frame. 0.2 % for an undisturbed pair 13 min apart, 41 % for this attempt, 12.5 %
+  with the arm in view. The run stops above 5 %.
+
+Lesson: an auto-reset verifier must check the rig itself, not only the objects. A count-based
+check passes the failure that matters most: the one that breaks the reset.
+
+Other findings:
+- The tray floor is not neutral in sunlight, so global thresholds fail; local CIELAB
+  differences work.
+- At HOME and at rest the gripper hides part of the tray. The observation pose swings the arm
+  right of the cylinder with the wrist raised.
+- `assets/cup.stl` (9 cm bore, 125 mm) is not the cylinder on the table (about 7 cm across).
+
+**Rig twin: what had to change before a sim grasp meant anything.**
+Five bugs or settings, each found because a number looked wrong:
+1. Arm stuck at the observation pose: the twin started at the observation pose and swung
+   straight to HOME, through the cylinder. The real code never does that move. The camera column
+   box also touched the arm's convex hulls.
+2. Held cube read as an empty gripper: at the 5 ms bench step the fingers sank through it
+   (aperture read fully closed, cube lifted anyway). At 2 ms the aperture is -0.545, close to the
+   real -0.75.
+3. Ball rolled away before the fingers arrived: no rolling resistance with condim 4.
+4. Grasps landed on top of tilted cubes: the fake detector's quaternion yaw is meaningless for a
+   tilted or symmetric object. It now uses the silhouette + min-area rectangle, like the real
+   detector.
+5. Sim blew up at grasp time: x0.5 object-mass DR (15 g) squeezed by the fingers went unstable.
+   Found by ablating each DR term (0/20 unstable without mass DR, 4-5/20 with).
+
+After the fixes, scripted pick-and-drop in the twin: 22 % [11-37] (n=37). Cube 8/14; ball, T and
+dome 0 (the T's stem blocks a finger; round objects squeeze out).
+
+**Grasp training: four infrastructure problems, all ours.**
+1. 103 fps with idle workers: a synchronous vector env waits for its slowest worker, and an
+   env reset took 1.5 s, mostly the wrist-roll search (241 polished IK solves; FK looked up joint
+   addresses by name each call). Coarse unpolished grid + polished refinement, cached addresses,
+   vectorised coupling update: 0.058 s, identical plans on 10 test seeds. 481 fps alone.
+2. No checkpoints: SB3's `CheckpointCallback(save_freq)` counts vector-env calls, so 200k with
+   14 envs meant every 2.8M steps. Fixed for later runs; the current two runs only save at the end.
+3. The grasp policy trained on nominal actuators. The closed-loop twin of the real arm has kp
+   x0.12-0.14. Scripted grasp on the same 30 seeds: nominal 23 % [12-41], a075 37 % [22-54],
+   fake real 10 % [3-26]. A second base is training on the a075 fit.
+4. Two runs plus 5 probe processes (28 workers x 1.1 GB: torch 0.5 GB, env 0.6 GB) filled the
+   31 GB of RAM and 6 GB of swap, and training fell to ~50 fps. The probes were killed (rerun
+   later), and `RigSim` no longer keeps its `MjSpec` (-84 MB per worker).
+
+Open: 5-10 % of training episodes end "unstable" (truncated, reward 0), steady over training,
+the same in the archived run. Always the T-piece, dome or pear (multi-geom / ellipsoid), never
+the cube or ball. It is a contact-solver problem when pinched, not the policy. Pending a variant
+test: elliptic cone, 1 ms step, softer object contacts, noslip.
+Result: 1 ms step, 0/150 unstable (was 11/150), same success. The elliptic cone was already set
+in the MJCF, and 50 solver iterations changed nothing.
+
+**Learned grasp vs scripted, and a post-training study that found nothing to post-train.**
+- Learned vs scripted (PPO, 2M steps, paired n = 200, p < 1e-4 everywhere):
+  - training twin: 72 % [65-77] vs 22 % [17-29];
+  - "fake real" twin (a075 actuators, 2x play, slippery objects, 1 cm camera bias): 60 % vs 6 %.
+- System ID before training (actuator fit) was worse on fake real: 48 % vs 60 %, 31 vs 7
+  discordant pairs. One training seed per base, so this needs a second seed before it means
+  anything.
+- Post-training on fake real, 300-episode budget, sparse verifier-only reward, updates between
+  attempts. 36 runs, **none** better than zero-shot:
+  - residual SAC: worse in 9/9;
+  - + RLPD-style prior mixing: still worse;
+  - + critic warm-up: exactly the base during warm-up, then worse;
+  - + 5-step returns: collapsed (26-31 %);
+  - AWR residual: back to the base level (57-59 %), the least bad;
+  - online camera calibration from grasps: 60-62 %, with an estimate confounded by the friction
+    shift.
+- Why there was little to gain:
+  - shift ablation: the policy already ignores the actuator and play shifts; the 1 cm bias
+    costs 8 pp and friction 4.5 pp;
+  - correcting the bias perfectly gives 67 % (p = 0.11);
+  - a dense-reward PPO oracle with 11x the budget was at 56 % after 200k steps.
+- Lessons:
+  1. Measure the headroom (oracle + per-shift ablation) *before* building post-training
+     machinery. Here the zero-shot policy was close to what the shifted twin allows.
+  2. Residual off-policy RL with a sparse reward and small exploration noise follows critic
+     errors; conservative updates (AWR) at least do no harm.
+  3. Don't estimate a sensor bias from contact outcomes while contact parameters are also
+     unknown.
+
+
+Not yet known: whether any of this transfers. The twin's grasp physics has not been compared
+with a single real grasp, because the one real attempt grasped the tray.
+
 ## 2026-10-20
 
 **Fingertip accuracy, run 3** (`runs/accuracy/20261020-170433_real`, 5 corners × 4 approaches).

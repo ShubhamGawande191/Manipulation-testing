@@ -58,6 +58,10 @@ Other live tools follow the same pattern (`--dry-run` default, `--live` explicit
 3. Do not run the contact guard during the settle trim; the trim's own corrections look like contact.
 4. Do not fold or park from wherever the task ended; go via HOME (a staged fold swept the tool into the table).
 5. Do not retry a failing bus write in a loop; stop after 2-3 attempts and diagnose (see circuit breaker).
+6. Do not grasp next to a fixture (tray wall, cup) with the jaws closing toward it; check that the open
+   fingertips clear it (`rig.cli.jaw_plan`), lift the first cm slowly with the lag-growth abort, and
+   compare the fixture pixels before/after (`rig.perception.rig_changed`). The first rig pick closed on
+   the tray wall and dragged the tray off the table; the object-count verifier called it a success.
 
 ## Input-aware decision tree during motion
 

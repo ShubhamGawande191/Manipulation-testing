@@ -253,11 +253,12 @@ def fit(
 @app.command("closed-loop")
 def closed_loop(runs: list[Path]) -> None:
     """Score harness reach runs (real and sim twins) on accuracy and hunting, side by side."""
+    from robot_manipulator.eval.stats import wilson
     from robot_manipulator.sim.gap.closed_loop import score_run
 
     typer.echo(
         f"{'run':18} {'backend':7} {'policy':12} {'twin':34} {'n':>3} {'succ':>5} {'med cm':>7} "
-        f"{'p90 cm':>7} {'trips':>6} {'flips/s':>8}"
+        f"{'p90 cm':>7} {'trips [95 % CI]':>17} {'flips/s':>8} {'SPARC [95 % CI]':>21} {'LDJ':>6}"
     )
     for r in map(score_run, runs):
         fit = Path(r["actuator_fit"]).name if r["actuator_fit"] else "-"
@@ -268,8 +269,16 @@ def closed_loop(runs: list[Path]) -> None:
         typer.echo(
             f"{r['run']:18} {r['backend'] or '?':7} {r['policy'][:12]:12} {fit[:34]:34} "
             f"{r['n']:3d} {r['success_rate']:5.2f} {r['median_cm']:7.2f} {r['p90_cm']:7.2f} "
-            f"{r['guard_trip_rate']:6.2f} {r['cmd_flips_per_s']:8.1f}"
+            f"{_trips(r, wilson):>17} {r['cmd_flips_per_s']:8.1f} "
+            f"{r['sparc']:6.2f} [{r['sparc_ci95'][0]:5.2f},{r['sparc_ci95'][1]:5.2f}] "
+            f"{r['ldj']:6.1f}"
         )
+    typer.echo("SPARC / LDJ: closer to 0 = smoother (median over episodes, bootstrap CI)")
+
+
+def _trips(r: dict, wilson) -> str:
+    lo, hi = wilson(r["guard_trips"], r["n"])
+    return f"{r['guard_trips']}/{r['n']} [{100 * lo:.0f}-{100 * hi:.0f}%]"
 
 
 if __name__ == "__main__":

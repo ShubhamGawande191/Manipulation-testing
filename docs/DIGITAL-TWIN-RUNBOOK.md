@@ -120,6 +120,9 @@ What the tool does:
 
 - **Base model:** Menagerie `robotstudio_so101` (Apache-2.0), vendored in
   `src/robot_manipulator/sim/assets/so101/`. `SOURCE.md` records the provenance and every local edit.
+- **MuJoCo version:** 4.0.1 since 2026-11-14. Open-loop arm motion is bit-identical to 3.15, but contact
+  physics differs (see LAB-NOTEBOOK 2026-11-14). After any MuJoCo upgrade, re-run `gap compare --fitted`
+  and a paired contact-task eval before you trust old numbers.
 - **End-effector swap** (done here for the PincOpen, `so101_pinc.xml`). Keep joint and actuator
   **names and order** unchanged; the replacement driven joint is still called `gripper`.
   1. Get the meshes and kinematics: the URDF/xacro pivots, mimic ratios and limits. For the PincOpen
@@ -350,7 +353,9 @@ uv run gap closed-loop runs/harness/<real_run> runs/harness/<sim_run> ...
   space) plus the measured play is the first twin where box stays calm and fit hunts (see the notebook).
 - **Closed-loop check** (`gap closed-loop`): a twin is good when a *fixed* policy behaves on it as
   it does on the arm. That covers final accuracy and hunting, measured as the Oscillation guard
-  trip rate (replayed offline) and command reversals per second after 2 s.
+  trip rate (replayed offline, k/n with a Wilson interval), command reversals per second after 2 s,
+  and smoothness (SPARC of joint speed, log dimensionless jerk; both separate the calm and the hunting
+  policy on the real arm, the reversal rate alone does not).
 
 - **Lesson (delay):** the real arm lagged the nominal sim by 80–100 ms. Make sure the delay search
   grid covers it (0..6 ticks), and **apply the fitted per-joint delay** wherever the fit is used,

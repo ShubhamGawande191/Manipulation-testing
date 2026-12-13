@@ -59,6 +59,8 @@ The vision tasks use CMD order throughout, with `JOINT_LIMITS`/`_clamp()` in `ta
 - `exec/scheduler.py` — chunk executors (`sync_replan`, `temporal_ensemble`, `async_client`, `rtc`) behind one interface; unit-tested against `SimClock` + mock bus with exact deterministic traces (tests use 8 Hz so dt=0.125 is float-exact)
 - `eval/scorer.py` — task suite v0 scoring (press key, sequence, hold, fader→CC, encoder→ΔCC); the only scoring path
 
+MiniLab sim (`sim/minilab.py`, `sim/minilab_midi.py`, `sim/minilab_press.py`, `sim/minilab_cc.py`): `config/minilab.yaml` is the single source for keyboard geometry, springs, MIDI mapping and pose; `uv run minilab-sim build` regenerates `sim/assets/so101/scene_minilab.xml` (a test fails if it is stale). `SimMidiEmitter` turns key/fader/encoder joints into `MidiEvent`s, so sim is scored by `eval/scorer.py` like the real device. `uv run minilab-sim reach|press|suite` run the scripted press on the twin and `fader|encoder|cc-suite` the scripted fader and encoder skills (all stop on MIDI feedback; `sim/minilab_cli.py` is the entry point); `uv run midi-map` records what the real device sends. While `measured: false` in the config, every keyboard number is a draft: don't quote sim results as predictions.
+
 Hardware tests are marked `@pytest.mark.hw` and deselected by default (`addopts = -m 'not hw'`); run them with `uv run pytest -m hw`. Live MIDI needs `uv sync --extra midi` (rtmidi backend); mic capture needs `--extra audio`. MiniLab 3 shows up as ALSA card `Minilab3`, mido port `Minilab3:Minilab3 MIDI 20:0`.
 
 ## Digital twin

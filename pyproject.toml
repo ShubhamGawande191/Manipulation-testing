@@ -34,7 +34,10 @@ midi = ["python-rtmidi>=1.5"]
 audio = ["sounddevice>=0.5"]
 # MuJoCo sim, RL training (SB3 PPO), ONNX deploy of trained policies
 sim = [
-    "mujoco>=3.3",
+    "mujoco>=4.0.1",
+    # MuJoCo Playground (GPU-batched envs on MuJoCo Warp + torch) for scaling up training;
+    # chosen over mjlab, which pins mujoco~=3.11 (2026-11-14)
+    "playground[rl]>=1.0.1",
     "gymnasium>=1.0",
     "stable-baselines3>=2.4",
     "onnx>=1.16",
@@ -64,6 +67,9 @@ insertion-study = "robot_manipulator.sim.insertion:app"
 bimanual = "robot_manipulator.sim.bimanual:app"
 urdf-export = "robot_manipulator.sim.urdf_export:app"
 harness = "robot_manipulator.harness.cli:app"
+sim-train-grasp = "robot_manipulator.sim.train_grasp:app"
+sim-post-train = "robot_manipulator.sim.post_train:app"
+rig = "robot_manipulator.rig.cli:app"
 twin = "robot_manipulator.harness.twin:app"
 cam-setup = "robot_manipulator.cameras:cam_setup_app"
 camcal = "robot_manipulator.calib.camera:app"
@@ -72,6 +78,8 @@ atlas = "robot_manipulator.sim.atlas:app"
 gap = "robot_manipulator.sim.gap.cli:app"
 leader-stow = "robot_manipulator.hw.leader:app"
 scene = "robot_manipulator.sim.scene:app"
+minilab-sim = "robot_manipulator.sim.minilab_cli:app"
+midi-map = "robot_manipulator.io.midi_map:app"
 teleop = "robot_manipulator.tasks.teleop_staged:app"
 calib-check = "robot_manipulator.calib.check:app"
 calib-recal = "robot_manipulator.calib.recal:app"

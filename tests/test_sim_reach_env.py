@@ -234,3 +234,37 @@ def test_actuator_fit_becomes_nominal_and_sets_delay(tmp_path):
         fitted_dr.reset(seed=i)
         delays.add(fitted_dr._delay)
     assert delays <= {2, 3, 4} and len(delays) >= 2
+
+
+def test_play_holds_the_actuator_until_the_command_passes_the_slack():
+    """2 deg play: small command steps leave the actuator where it was; once the command has
+    moved past the slack, the actuator trails it by exactly the play."""
+    env = ReachEnv(dr=DRConfig(enabled=False, play_deg=(2.0,) * 5))
+    env.reset(seed=0)
+    ctrl0 = env.data.ctrl[env._act[:5]].copy()
+    a = np.zeros(5, dtype=np.float32)
+    a[1] = 1.0  # +ACTION_SCALE rad per tick on the lift
+    env.step(a)  # 0.02 rad < 2 deg (0.035 rad): inside the slack
+    assert env.data.ctrl[env._act[1]] == pytest.approx(ctrl0[1])
+    for _ in range(4):
+        env.step(a)
+    lag = env._q_cmd[1] - env.data.ctrl[env._act[1]]
+    assert lag == pytest.approx(np.radians(2.0))
+
+
+def test_quantized_measurement_is_a_multiple_of_the_encoder_step():
+    env = ReachEnv(dr=DRConfig(enabled=False, quant_deg=0.088))
+    obs, _ = env.reset(seed=1)
+    steps = obs[:5].astype(np.float64) / np.radians(0.088)
+    assert np.allclose(steps, np.round(steps), atol=1e-3)
+
+
+def test_dr_scales_play_per_episode():
+    env = ReachEnv(dr=DRConfig(enabled=True, play_deg=(1.0,) * 5, play_scale=(0.5, 1.5)))
+    plays = []
+    for s in range(3):
+        env.reset(seed=s)
+        plays.append(np.degrees(env._play))
+    plays = np.array(plays)
+    assert np.all((plays >= 0.5) & (plays <= 1.5))
+    assert np.ptp(plays) > 0.05

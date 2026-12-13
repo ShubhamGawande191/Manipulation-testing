@@ -47,13 +47,14 @@ PPO_KWARGS: dict[str, Any] = dict(
 )
 
 
-def _make_env(dr_enabled: bool, actuator_fit: bool = False):
+def _make_env(dr_enabled: bool, actuator_fit: bool | str | Path = False, dr_extra=None):
     from robot_manipulator.sim.envs.reach import DRConfig, ReachEnv
 
-    return ReachEnv(dr=DRConfig(enabled=dr_enabled), actuator_fit=actuator_fit)
+    dr = DRConfig(enabled=dr_enabled, **(dr_extra or {}))
+    return ReachEnv(dr=dr, actuator_fit=actuator_fit)
 
 
-def _fit_record() -> dict[str, Any]:
+def _fit_record(actuator_fit: bool | str | Path = True) -> dict[str, Any]:
     """The actuator fit a policy was trained on (recorded in policy_meta.json)."""
     import hashlib
 
@@ -61,18 +62,19 @@ def _fit_record() -> dict[str, Any]:
 
     from robot_manipulator.sim.model import ACTUATOR_FIT
 
-    data = ACTUATOR_FIT.read_bytes()
+    path = ACTUATOR_FIT if actuator_fit is True else Path(actuator_fit)
+    data = path.read_bytes()
     return {
-        "path": str(ACTUATOR_FIT),
+        "path": str(path),
         "sha256": hashlib.sha256(data).hexdigest(),
         "joints": yaml.safe_load(data)["joints"],
     }
 
 
-def _vec(dr_enabled: bool, n_envs: int, dummy: bool, actuator_fit: bool = False):
+def _vec(dr_enabled: bool, n_envs: int, dummy: bool, actuator_fit=False, dr_extra=None):
     from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv
 
-    fns = [partial(_make_env, dr_enabled, actuator_fit) for _ in range(n_envs)]
+    fns = [partial(_make_env, dr_enabled, actuator_fit, dr_extra) for _ in range(n_envs)]
     return DummyVecEnv(fns) if (dummy or n_envs == 1) else SubprocVecEnv(fns)
 
 
@@ -138,8 +140,10 @@ def train(
     final_episodes: int = 100,
     dummy: bool = False,
     batch_size: int = PPO_KWARGS["batch_size"],
-    actuator_fit: bool = False,
+    actuator_fit: bool | str | Path = False,
+    dr_extra: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
+    """``dr_extra``: extra DRConfig fields (play_deg, quant_deg, gripper_payload_kg, ...)."""
     """Run PPO, keep the best checkpoint, evaluate it, and export. Returns the summary dict."""
     from stable_baselines3 import PPO
     from stable_baselines3.common.logger import configure
@@ -150,11 +154,11 @@ def train(
     set_random_seed(seed)
     t0 = time.monotonic()
 
-    venv = _vec(dr, n_envs, dummy, actuator_fit)
+    venv = _vec(dr, n_envs, dummy, actuator_fit, dr_extra)
     venv.seed(seed)
     train_vn = VecNormalize(venv, norm_obs=True, norm_reward=True, clip_obs=10.0, training=True)
     eval_vn = VecNormalize(
-        DummyVecEnv([partial(_make_env, dr, actuator_fit)]),
+        DummyVecEnv([partial(_make_env, dr, actuator_fit, dr_extra)]),
         training=False,
         norm_reward=False,
         clip_obs=10.0,
@@ -175,7 +179,9 @@ def train(
     best = PPO.load(str(out / "best_model.zip"), device="cpu")
     final: dict[str, dict[str, float]] = {}
     for label, dr_flag in (("dr", True), ("nodr", False)):
-        vn = VecNormalize.load(str(out / "vecnormalize.pkl"), _vec(dr_flag, 1, True, actuator_fit))
+        vn = VecNormalize.load(
+            str(out / "vecnormalize.pkl"), _vec(dr_flag, 1, True, actuator_fit, dr_extra)
+        )
         vn.training = False
         vn.norm_reward = False
         vn.seed(seed + (2000 if dr_flag else 3000))
@@ -197,7 +203,8 @@ def train(
             "seed": seed,
             "wall_time_s": round(wall, 1),
             "best_train_eval_success": cb.best,
-            "actuator_fit": _fit_record() if actuator_fit else None,
+            "actuator_fit": _fit_record(actuator_fit) if actuator_fit else None,
+            "dr_extra": dr_extra or None,
             "ppo": {
                 k: (f"linear({v(1.0)})" if callable(v) else v)
                 for k, v in ppo_kwargs.items()
@@ -217,6 +224,20 @@ def train(
     return summary
 
 
+def _dr_extra(play_deg: str, quant_deg: float, payload_max: float | None) -> dict[str, Any]:
+    extra: dict[str, Any] = {}
+    if play_deg:
+        v = [float(x) for x in play_deg.split(",")]
+        extra["play_deg"] = tuple(v * 5 if len(v) == 1 else v)
+        if len(extra["play_deg"]) != 5:
+            raise typer.BadParameter("--play-deg: one value or 5 (arm joints, CMD order)")
+    if quant_deg:
+        extra["quant_deg"] = quant_deg
+    if payload_max is not None:
+        extra["gripper_payload_kg"] = (0.0, payload_max)
+    return extra
+
+
 @app.command()
 def main(
     total_steps: int = typer.Option(3_000_000, help="PPO environment steps"),
@@ -232,6 +253,10 @@ def main(
     actuator_fit: bool = typer.Option(
         False, "--actuator-fit/--nominal", help="train on config/actuator_fit.yaml (real2sim)"
     ),
+    fit: Path | None = typer.Option(None, help="train on this actuator fit yaml instead"),
+    play_deg: str = typer.Option("", help="servo play per arm joint, deg: one value or 5"),
+    quant_deg: float = typer.Option(0.0, help="encoder step on measured q, deg (0.088)"),
+    payload_max: float | None = typer.Option(None, help="DR gripper payload upper bound, kg"),
 ) -> None:
     if out is None:
         out = Path("runs") / "ppo_reach" / datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -246,7 +271,8 @@ def main(
         final_episodes=final_episodes,
         dummy=dummy,
         batch_size=batch_size,
-        actuator_fit=actuator_fit,
+        actuator_fit=fit if fit is not None else actuator_fit,
+        dr_extra=_dr_extra(play_deg, quant_deg, payload_max),
     )
     typer.echo(json.dumps(summary, indent=2))
 

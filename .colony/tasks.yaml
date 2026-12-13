@@ -101,14 +101,77 @@ tasks:
   - id: reset-cup-scene
     title: Add the auto-reset cup (assets/cup.stl) to the bench scene
     owner: agent
-    status: waiting
-    waits_for: cup-pose
-    updated: 2026-10-18
+    status: done
+    detail: Superseded by rig-twin; cup.stl (9 cm bore) is not the cylinder on the table (~7 cm).
+    updated: 2026-11-01
   - id: cup-pose
     title: Place the reset cup where it will live and tell the agent (or photograph it)
     owner: you
+    status: done
+    detail: Cylinder on the arm's right; centre (0.267, -0.110), rim ~0.11 m above the table (+-2 cm) from the overhead camera (config/rig.yaml).
+    updated: 2026-11-01
+  - id: rig-reset-tray
+    title: Put the tray back square in front of the arm, ball back in the tray
+    owner: you
     status: todo
-    updated: 2026-10-18
+    detail: >-
+      The first live pick closed on the tray wall and dragged the tray ~30 deg off square (it hangs off
+      the table edge); the ball rolled onto the floor. Fixed in software (jaw/wall clearance, lift drag
+      abort, rig-moved check). Live picks paused until this is done. Also useful - cylinder height and
+      inner diameter (ruler), and the PincOpen open fingertip span.
+    link: docs/REAL-RL-AUTORESET.md
+    updated: 2026-11-01
+  - id: rig-pick-baseline
+    title: Scripted pick-and-drop baseline on the auto-reset rig (n attempts, Wilson CI)
+    owner: agent
+    status: waiting
+    waits_for: rig-reset-tray
+    detail: uv run rig pick --live --n 20. Also the demo buffer for the learned grasp policy.
+    updated: 2026-11-01
+  - id: rig-twin
+    title: MuJoCo twin of the auto-reset rig (tray, cylinder, primitive objects) + grasp env
+    owner: agent
+    status: done
+    detail: sim/rig.py + sim/envs/rig_grasp.py. Scripted pick-and-drop in the twin 22 % [11-37] (n=37).
+    updated: 2026-11-01
+  - id: rig-grasp-ppo
+    title: Train the learned grasp in the twin (PPO + DR), paired eval vs scripted
+    owner: agent
+    status: doing
+    detail: >-
+      Paired n=200: learned 72 % vs scripted 22 % (nominal twin), 60 % vs 6 % on fake real. Bases
+      runs/rig_grasp/ppo_2M_s0, ppo_a075_2M_s0; v2 (1 ms step) training. Deploy - rig pick --policy.
+    updated: 2026-11-01
+  - id: rig-tilt-grasp
+    title: Tilted-approach grasp - pitch-cap DR fine-tune (ppo_tilt_ft1M_s0), twin eval, then real attempts
+    owner: agent
+    status: doing
+    detail: First live zero-shot picks 0/2 (empty closes, fingers short and too top-down per the user). Drag check fixed (false alarms). Twin - capping pitch hurts the steep-trained policy (73 -> 63 % at 70 deg), so retrain with tilt in the distribution. LAB-NOTEBOOK 2026-11-14.
+    updated: 2026-11-14
+  - id: mujoco4-playground
+    title: MuJoCo 4.0.1 + MuJoCo Playground (GPU) installed; twin re-validated
+    owner: agent
+    status: done
+    detail: Open-loop fit bit-identical; contact physics changed but rig grasp eval paired 72 vs 73 % (p 0.58). Playground SO101PickCube 57k steps/s on the 3060. LAB-NOTEBOOK 2026-11-14.
+    updated: 2026-11-14
+  - id: rig-post-train
+    title: Post-training study on a fake-real twin - residual SAC, RLPD-style prior mixing vs system ID
+    owner: agent
+    status: doing
+    detail: >-
+      Study 1 (negative): residual SAC made the base worse in 9/9 runs (60 % -> 46-56 %), prior mixing
+      did not help; system-ID base worse than nominal on fake real (48 vs 60 %, 1 seed). Study 2:
+      critic warm-up (+ low entropy); then n-step returns. v2 bases at 1 ms physics (no instability).
+    link: docs/REAL-RL-AUTORESET.md
+    updated: 2026-11-01
+
+  - id: rig-grasp-sgs
+    title: SGS curriculum for the grasp base policy vs uniform (1 ms), paired eval incl. fake real
+    owner: agent
+    status: todo
+    detail: Pool of ~2048 reset seeds, SGS weights as in the paper; baseline runs/rig_grasp/ppo_v2_1ms_s0.
+    link: docs/REAL-RL-AUTORESET.md
+    updated: 2026-11-01
 
   # ---- next projects
   - id: ik-benchmark
@@ -219,12 +282,105 @@ tasks:
     status: todo
     detail: docs/RESEARCH-deployment-harness.md backlog item 1; the insertion study now has the first version (intervals + McNemar).
     updated: 2026-10-20
+  # ---- MiniLab 3 sim environment (minilab/KICKOFF.md, 2026-11-14)
   - id: minilab-press-force
-    title: Kitchen-scale press-force measurements at MiniLab key positions
+    title: Kitchen-scale press force at MiniLab keys (note-on point and bottom-out)
     owner: you
     status: todo
-    detail: Feeds the atlas (push force per location) and the key-press skill. Straight-down presses reach ~10-28 cm in front of the base (ik-bench reach-map).
-    updated: 2026-10-18
+    detail: >-
+      3 white + 2 black keys, each pressed at the front edge and ~40 mm back. Record grams when
+      the note fires and grams at bottom-out. Sets key spring stiffness and the MIDI trigger
+      threshold in the sim (USD draft says ~75 g at the front edge; unverified). Also: grams to start a
+      fader cap sliding, and whether the encoders click (detents) and feel stiff or loose; the
+      sim fader and encoder skills depend on those two guesses. Straight-down
+      presses reach ~10-28 cm in front of the base (ik-bench reach-map).
+    updated: 2026-11-14
+  - id: minilab-geometry
+    title: Caliper the MiniLab 3 (keys, faders, encoders, chassis)
+    owner: you
+    status: todo
+    detail: >-
+      Chassis L x W x H. White keys: width over all 15 (gives pitch), visible length, top height
+      above the table, travel at the front edge. Black keys: width, length, height above white,
+      travel. Height of the chassis side cheeks next to the end keys, relative to the key tops
+      (the draft has them 5 mm higher, which blocks notes 48 and 72). Faders: travel end to end, cap size, cap top height, slot centre spacing. Encoders:
+      knob diameter, height, centre spacing. USD draft to check against: 355 x 220 x 50 mm,
+      white pitch 20.9 mm, key travel ~4 deg (~7 mm at the front), fader slot 41 mm, knob 12 mm.
+    updated: 2026-11-14
+  - id: minilab-midi-map
+    title: Record one MIDI sweep of every MiniLab control
+    owner: you
+    status: todo
+    detail: >-
+      With the capture tool the agent provides: press each key once softly and once hard, move
+      each fader end to end, turn each encoder one full turn each way. Gives note numbers,
+      channel, CC numbers, velocity range, fader CC range and encoder mode (absolute/relative,
+      counts per turn), so the sim emitter matches the device. Run `uv run midi-map`, Ctrl-C when
+      done; it saves runs/minilab_map/<ts>/summary.json.
+    updated: 2026-11-14
+  - id: minilab-pose
+    title: Fix the MiniLab on the table and capture its pose (AprilTag + workspace camera)
+    owner: you
+    status: todo
+    detail: >-
+      Place the keyboard with its centre 25 cm in front of the follower base origin (25-28 cm
+      works), centred left-right, keys facing the arm, low notes on the arm's left. Block it
+      so it cannot slide, stick an AprilTag at a measured spot on the chassis, torque off, then
+      capture with the workspace camera. Also tape-measure base origin to the nearest chassis
+      corner as a cross-check.
+    updated: 2026-11-14
+  - id: minilab-sim-env
+    title: MiniLab 3 MJCF + sim MIDI emitter + scripted key press in sim (CPU)
+    owner: agent
+    status: done
+    detail: >-
+      `uv run minilab-sim build|reach|press|suite`. Twin, all 25 keys: 25/25 clean at zero pose
+      error; 194/200 success, 176/200 clean at 2 mm / 1 deg keyboard pose error. All keyboard
+      parameters are unmeasured drafts (config/minilab.yaml). LAB-NOTEBOOK 2026-11-14.
+    link: docs/LAB-NOTEBOOK.md
+    updated: 2026-11-14
+  - id: minilab-sim-measured
+    title: Put the real MiniLab measurements into config/minilab.yaml and rerun the suite
+    owner: agent
+    status: waiting
+    waits_for: minilab-geometry
+    detail: Also needs minilab-press-force, minilab-midi-map and minilab-pose. Then set `measured` to true.
+    updated: 2026-11-14
+  - id: minilab-press-real
+    title: Scripted key press on the real arm (dry run, then live, MIDI-scored)
+    owner: you
+    status: todo
+    waits_for: minilab-sim-measured
+    detail: so101-robot-motion protocol; operator present. Check on the gripper that the closed fingertips touch ~5 mm to the side of the tip point.
+    updated: 2026-11-14
+  - id: minilab-sim-cc
+    title: Fader and encoder tasks in sim with the arm (push a fader to a CC, turn a knob)
+    owner: agent
+    status: done
+    detail: >-
+      `uv run minilab-sim fader|encoder|cc-suite`. Twin, n=80 each: fader 80/80 at 0, 2 and 4 mm
+      keyboard pose error (clean 80, 78, 69); encoder 80/80, 78/80, 70/80. Open-loop baselines
+      39/80 and 0/80. All keyboard parameters are unmeasured drafts. LAB-NOTEBOOK 2026-11-14.
+    link: docs/LAB-NOTEBOOK.md
+    updated: 2026-11-14
+  - id: minilab-jingle-bells
+    title: Jingle Bells on the twin, fast and on the beat (timed trajectory + practice from MIDI)
+    owner: agent
+    status: doing
+    detail: >-
+      IN PROGRESS (sim/minilab_melody.py, `uv run minilab-sim play|tempo-sweep`; no tests or
+      notebook entry yet). 120 bpm with a 2 rad/s joint speed cap - all 51 notes, no wrong
+      notes, 48 within 30 ms; 3 notes after long jumps stay 46-90 ms late because practice
+      moves the plunge time but the slide before it is what is late. At the validated 1 rad/s
+      cap 120 bpm is not clean (48/51). Speeds above 1 rad/s are untested on the real arm and
+      unvalidated in the twin. Session stopped at the usage limit.
+    updated: 2026-11-15
+  - id: minilab-warp-port
+    title: Port the MiniLab env to Playground/Warp; check CPU vs GPU on a fixed rollout first
+    owner: agent
+    status: todo
+    waits_for: minilab-sim-measured
+    updated: 2026-11-14
   - id: bimanual-port
     title: Bring up the bimanual SO-101s at work (per-arm profiles, cameras, wrist-cam calibration, arm-to-arm transform)
     owner: you

@@ -6,7 +6,7 @@ description: >-
   interval, validity checks and failure modes. The anti-hype protocol.
   Triggers: run a sweep or study, compare two variants, report a success rate or error, write a notebook/blog
   result, a sim result looks too good or a change does nothing, reading a paper's results, proposal claims.
-  Subsystems: sim/insertion.py (sweep, compare, wilson, mcnemar_p), harness eval, tip-accuracy analyze,
+  Subsystems: eval/stats.py (wilson, mcnemar_p, bootstrap_ci), eval/smoothness.py, sim/insertion.py (sweep, compare), harness eval, tip-accuracy analyze,
   gap closed-loop, docs/LAB-NOTEBOOK.md.
   Dependencies: numpy, MuJoCo; runs/<tool>/<ts>/ outputs.
   Anti-keywords: building the twin (digital-twin), hardware bring-up (bench-check).
@@ -50,7 +50,7 @@ Negative results and our own bugs get written up; they are what makes the rest c
 
 ## After running: statistics
 
-- Every rate with **n and a 95 % Wilson interval** (`insertion.wilson(k, n)`).
+- Every rate with **n and a 95 % Wilson interval** (`eval.stats.wilson(k, n)`).
 - Compare variants **paired**: exact McNemar on discordant pairs (`uv run insertion-study compare A rowA B rowB`).
 - Report effects in **physical units** and **absolute points**, never relative-% headlines on small bases.
 - With small real n (20-40 trials): say what the interval allows; don't rank variants whose intervals overlap.

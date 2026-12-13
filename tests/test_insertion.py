@@ -60,3 +60,32 @@ def test_scripted_commands_descend_straight_and_stay_above_table():
     lateral = 1000 * np.linalg.norm(tips[:, :2] - ins.HOLE_XY, axis=1)
     assert lateral.max() < 0.5  # straight down over the hole
     assert z.min() + ins.PEG_LEN - ins.TABLE_Z > 0.05  # fingertip >= 50 mm above the table
+
+
+def test_peck_search_finds_an_offset_the_plain_descent_cannot():
+    """1.2 mm off, 1 mm clearance, no chamfer: the straight descent jams; the peck search (lift,
+    move, lower, look for a drop) finds the hole, reading contact only from the encoders."""
+    off = ins.HOLE_XY + [0.0012, 0.0]
+    m = ins.build(1.0)
+    plain = ins.run_episode(m, ins.Factors(), np.random.default_rng(0), hole_xy=off)
+    tr: list = []
+    peck = ins.run_episode(
+        m, ins.Factors(search="peck"), np.random.default_rng(0), hole_xy=off, trace=tr
+    )
+    assert not plain["ok"]
+    assert peck["ok"] and 0 < peck["search_s"] < ins.SEARCH_S
+    assert peck["pen_mm"] < ins.MAX_PEN_MM
+    assert {"lift", "move", "lower"} <= {row[1] for row in tr}
+
+
+def test_search_does_not_start_in_free_air():
+    """At zero offset the descent must not mistake the play's dead time for contact."""
+    f = ins.Factors(deadband_deg=2.0, lag_ticks=3, soft=True, trim=True, search="peck")
+    r = ins.run_episode(ins.build(1.0), f, np.random.default_rng(0))
+    assert r["ok"] and r["search_s"] == 0.0
+
+
+def test_peck_points_cover_the_disc_nearest_first():
+    pts = ins._peck_points(0.0008, 0.0035)
+    r = np.linalg.norm(pts, axis=1)
+    assert np.all(np.diff(r) >= -1e-12) and r.min() > 0 and r.max() <= 0.0035

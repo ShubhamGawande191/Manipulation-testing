@@ -1,0 +1,106 @@
+# Arturia MiniLab 3 model parameters. `uv run minilab-sim build` turns this into
+# sim/assets/so101/scene_minilab.xml (keyboard + calibrated arm twin).
+#
+# STATUS: DRAFT. Every number marked [usd] was read off the Isaac Sim USD in
+# `assets/Arturia MiniLab 3.zip` (an unverified third-party estimate); [guess] has no source at
+# all. Replace them with bench measurements (board tasks minilab-geometry, minilab-press-force,
+# minilab-midi-map, minilab-pose) and mark each one [measured <date>].
+#
+# Keyboard frame: origin at the centre of the chassis footprint, on the table. +x points at the
+# player (the keys' front edge), +y towards the high notes, +z up.
+measured: false
+
+pose:                      # keyboard frame in the follower base frame            [guess]
+  x: 0.250                 # origin (chassis centre), m forward of the base origin. With the
+                           # white keys pressed at x 0.095, `minilab-sim reach` has all 25
+                           # keys straight down from 0.25 to 0.28 (at 0.24 two are lost)
+  y: 0.000
+  yaw_deg: 180.0           # 180 = keys face the arm, low notes on the arm's left
+  table_z: -0.0275         # table top below the base origin (config/scene_bench.yaml)
+
+chassis:
+  size_x: 0.220            # depth                                                [usd]
+  size_y: 0.355            # width                                                [usd]
+  deck_z: 0.032            # top of the control panel above the table             [usd]
+  bed_z: 0.010             # top of the tray under the keys                       [guess]
+
+keys:
+  count: 25
+  first_note: 48           # MIDI note of the lowest key (C)                      [guess]
+  channel: 0
+  hinge_x: 0.0008          # hinge line, at the back of the keys                  [usd]
+  white:
+    pitch: 0.020933        # centre to centre                                     [usd]
+    width: 0.0204          #                                                      [usd]
+    front_x: 0.1015        # front edge                                           [usd]
+    top_z: 0.027           # top surface at rest                                  [usd]
+    hinge_z: 0.024         #                                                      [usd]
+    thickness: 0.009       #                                                      [usd]
+    travel_deg: 3.97       # hinge angle at bottom-out (~7 mm at the front edge)  [usd]
+    mass: 0.009            # kg                                                   [usd]
+    stiffness: 0.6         # N.m/rad return spring                                [usd]
+    preload_deg: 2.39      # spring is this far past rest at rest                 [usd]
+    damping: 0.005         # N.m.s/rad                                            [usd]
+    # Extra hinge inertia (kg.m2). Numerical, not physical: it keeps the key's spring-mass
+    # resonance slow enough for the 5 ms step the arm twin was calibrated at (about doubles
+    # the key's inertia). Without it the black keys chatter on their stops.
+    armature: 3.0e-5
+    press_x: 0.095         # where the scripted press touches the key. 0.090 let the fingers
+                           # catch black-key fronts under 2 mm pose error (LAB-NOTEBOOK 2026-11-14)
+  black:
+    width: 0.0102          #                                                      [usd]
+    back_x: 0.0018         #                                                      [usd]
+    front_x: 0.0668        #                                                      [usd]
+    top_z: 0.0367          #                                                      [usd]
+    hinge_z: 0.026         #                                                      [usd]
+    thickness: 0.0117      #                                                      [usd]
+    travel_deg: 4.25       #                                                      [usd]
+    mass: 0.005            #                                                      [usd]
+    stiffness: 0.3         #                                                      [usd]
+    preload_deg: 2.86      #                                                      [usd]
+    damping: 0.002         #                                                      [usd]
+    armature: 2.3e-5       # see white.armature
+    press_x: 0.050
+    # y offset of each black key from the boundary between its white neighbours,
+    # by semitone within the octave (C#=1, D#=3, F#=6, G#=8, A#=10)               [usd]
+    offset_y: {1: -0.0016, 3: 0.0025, 6: -0.0027, 8: 0.0006, 10: 0.0038}
+  # Velocity sensing, modelled as two contacts per key (as fractions of the travel). Note-on
+  # fires at `on_frac`; velocity comes from the time between `first_frac` and `on_frac`.
+  # Note-off fires when the key rises back above `first_frac`.                    [guess]
+  first_frac: 0.35
+  on_frac: 0.85
+  speed_v1: 0.05           # rad/s between the contacts that gives velocity 1     [guess]
+  speed_v127: 3.0          # rad/s that gives velocity 127                        [guess]
+
+faders:                    # 4 slide joints along x; pulled towards the player = 0
+  cc: [82, 83, 85, 17]     # CC number per fader                                  [guess]
+  channel: 0
+  y: [0.0771, 0.0990, 0.1203, 0.1417]   # slot centres                           [usd]
+  near_x: -0.0507          # cap centre at CC 0                                   [usd]
+  travel: 0.037            # m, end to end                                        [usd]
+  cap: [0.0064, 0.0135, 0.008]          # cap size x, y, z                       [usd]
+  cap_top_z: 0.0421        #                                                      [usd]
+  mass: 0.003              #                                                      [guess]
+  friction: 0.4            # N of sliding friction                                [guess]
+  damping: 1.0             # N.s/m                                                [guess]
+
+encoders:                  # 8 endless knobs, absolute-mode CC
+  cc: [74, 71, 76, 77, 93, 18, 19, 16]  # CC number per encoder                  [guess]
+  channel: 0
+  x: [-0.0864, -0.0542]    # the two rows (encoders 1-4, then 5-8)               [usd]
+  y: [-0.0524, -0.0194, 0.0134, 0.0464] #                                        [usd]
+  radius: 0.00605          #                                                      [usd]
+  top_z: 0.050             #                                                      [usd]
+  base_z: 0.0331           #                                                      [usd]
+  mass: 0.002              #                                                      [guess]
+  friction: 0.002          # N.m of turning friction                              [guess]
+  damping: 0.0002          # N.m.s/rad                                            [guess]
+  counts_per_rev: 64       # CC steps per full turn                               [guess]
+  start_value: 64          # CC value before the first turn                       [guess]
+  detent_hysteresis: 0.25  # fraction of a step past the boundary before the count changes [guess]
+
+pads:                      # static; not part of task suite v0
+  x: -0.018                #                                                      [usd]
+  y: [-0.0845, -0.0518, -0.0191, 0.0131, 0.0454, 0.0777, 0.1098, 0.1419]   # [usd]
+  size: [0.024, 0.024]
+  top_z: 0.0344
