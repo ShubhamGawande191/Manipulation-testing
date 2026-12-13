@@ -5,8 +5,8 @@ import numpy as np
 
 
 def load_calibration_data():
-    anchor_file = "anchor_config.json"
-    intrinsics_file = "camera_intrinsics.json"
+    anchor_file = "config/legacy/anchor_config.json"
+    intrinsics_file = "config/legacy/camera_intrinsics.json"
 
     if not os.path.exists(anchor_file) or not os.path.exists(intrinsics_file):
         print("Missing calibration files! Run find_world_tag.py and calibrate_intrinsics.py first.")

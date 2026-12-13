@@ -108,7 +108,7 @@ Run pytest first.
   the resulting JSON is fine.
 
 ## C3 — Notes (≈2 min)
-Append a "Calibration" section to `docs/harness-sim2real.md`:
+Append a "Calibration" section to `tracks/harness-sim2real/harness-sim2real.md`:
 - the diagnosis table (pan / wrist_roll / elbow vs fleet);
 - what C1/C2 provide;
 - the live steps left for Opus + user:
@@ -120,5 +120,5 @@ Append a "Calibration" section to `docs/harness-sim2real.md`:
   6. then re-test teleop alignment.
 
 ## Stop conditions
-If a ticket can't go green in its time box, commit what's green with a `WIP:` note in `docs/harness-sim2real.md` and
+If a ticket can't go green in its time box, commit what's green with a `WIP:` note in `tracks/harness-sim2real/harness-sim2real.md` and
 stop. Don't improvise hardware steps.

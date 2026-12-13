@@ -22,8 +22,8 @@ Testing various control methods on the **SO101 12V** robot arm — from basic ca
 - [x] **Bridge launcher created** — `launch_bridge.py` with WebSocket transport on port 8765
 - [x] **MiniLab Phase 0 harness (software)** — 2026-07-04: `core/` (policy interface, arbiter, safety, episode log), `io/` (MIDI event log + state vector, audio), `exec/` (sync_replan / temporal_ensemble / async_client / rtc executors), `eval/` (MIDI scorer, task suite v0); 33 new unit tests green (`uv run pytest`), MiniLab 3 verified live over `mido`/rtmidi (`uv run pytest -m hw`)
 
-- [x] **Harness + MuJoCo sim, software (branch `harness-sim2real`)** — `harness/` (units, backends, safety filter, skill runner, trajectory log, ONNX policy, `harness reach` CLI), `sim/` (vendored SO101 MJCF, FK/Jacobian, `SO101Reach-v0` with domain randomization, PPO training, ONNX export), `sim/gap/` (motion scripts, replay, compare, actuator fit). Work order and evidence: `docs/HARNESS-SIM2REAL-PLAN.md`, `docs/harness-sim2real.md`
-- [ ] **Sim reach policy** — best policy reaches 82 % (DR, 100 episodes) against the 90 % target; harness acceptance (≥ 85 %) passes at 89–90 %. Details and the `ACTION_SCALE` decision: `docs/harness-sim2real.md`
+- [x] **Harness + MuJoCo sim, software (branch `harness-sim2real`)** — `harness/` (units, backends, safety filter, skill runner, trajectory log, ONNX policy, `harness reach` CLI), `sim/` (vendored SO101 MJCF, FK/Jacobian, `SO101Reach-v0` with domain randomization, PPO training, ONNX export), `sim/gap/` (motion scripts, replay, compare, actuator fit). Work order and evidence: `tracks/harness-sim2real/HARNESS-SIM2REAL-PLAN.md`, `tracks/harness-sim2real/harness-sim2real.md`
+- [ ] **Sim reach policy** — best policy reaches 82 % (DR, 100 episodes) against the 90 % target; harness acceptance (≥ 85 %) passes at 89–90 %. Details and the `ACTION_SCALE` decision: `tracks/harness-sim2real/harness-sim2real.md`
 
 ### Next Up
 
@@ -32,7 +32,7 @@ Testing various control methods on the **SO101 12V** robot arm — from basic ca
 - [ ] **Test bridge end-to-end** — launch bridge, send `arm.get_state` / `arm.home` via WebSocket
 - [ ] **Camera integration** — subscribe to ROS2 image topics, test `arm.camera` command
 - [ ] **Pick & place** — vision-guided: detect black cube or colored ball → place into pink container
-- [ ] **MiniLab Phase 0 exit criterion** — scripted classical primitive presses a key on the MiniLab 3 and passes task suite v0 with a logged episode record (see `minilab/PLAN.md`, `docs/phase0-mvp-harness.md`)
+- [ ] **MiniLab Phase 0 exit criterion** — scripted classical primitive presses a key on the MiniLab 3 and passes task suite v0 with a logged episode record (see `tracks/minilab/PLAN.md`, `_archive/phase0-mvp-harness.md`)
 
 ### Paused / Abandoned
 
@@ -181,23 +181,27 @@ wscat -c ws://localhost:8765
 
 ## Project Layout
 
+The repo follows ICM (Interpretable Context Methodology): numbered stage folders carry the order,
+one `CONTEXT.md` contract per working folder, and status lives in files. Agents start at `AGENTS.md`.
+
 ```
-config/
-    so101.yaml              ← arm ports and camera indices
-src/robot_manipulator/
-    __init__.py
-    arm.py                  ← LeRobot config helpers (follower + leader)
-    cameras.py              ← OpenCVCamera helpers
-    so101_bridge.py         ← SO101Controller + SO101Plugin (agent-ros-bridge)
-    scripts/
-        calibrate.py        ← uv run calibrate
-        teleoperate.py      ← uv run teleoperate
-        launch_bridge.py    ← launch agent-ros-bridge with SO101 plugin
-    tasks/                  ← future autonomous task modules
-    utils/                  ← shared helpers
-tests/
-    test_smoke.py           ← import-level smoke tests (2/2 passing)
-test_controller.py          ← quick SO101Controller test (no bridge needed)
+AGENTS.md                 ← entry point: routing table + hard rules (CLAUDE.md just imports it)
+CONTEXT.md                ← the lab pipeline in one screen
+stages/                   ← 01_bench-check → 02_twin-calibration → 03_sim-experiment
+                            → 04_real-trial → 05_report (each: CONTEXT.md + output/)
+tracks/                   ← one folder per research track (minilab, rig-autoreset,
+                            harness-sim2real); _index.md is generated
+docs/                     ← runbook, lab notebook, benchmarks, upstream bugs, blog
+_shared/conventions.md    ← control paths, units, joint order, hardware, sim
+_templates/               ← blank stage / track / check files
+_tools/                   ← links.py (walk test), index.py (track index), repo scripts
+_archive/                 ← superseded plans, kept for history
+.claude/skills/           ← agent procedures (start at so101-concepts)
+.colony/tasks.yaml        ← the lab board
+src/robot_manipulator/    ← the Python package (harness, sim, rig, calib, hw, io, eval, ...)
+tests/                    ← pytest (hardware tests marked hw, deselected by default)
+config/                   ← bench configs (sim2real.yaml, cameras.yaml, rig.yaml, minilab.yaml, ...)
+integrations/             ← Bot Crossing feed, cuRobo benchmarks
 ```
 
 ### ROS2 workspace (`~/ros2_ws/src/`)
@@ -261,7 +265,7 @@ ls -la /dev/so101_*
 ## Credits
 
 - **[legalaspro/so101-ros-physical-ai](https://github.com/legalaspro/so101-ros-physical-ai)** — the ROS2 packages this project's `~/ros2_ws/` workspace is built from (`so101_bringup`, hardware configs). If any of it ships in or with this repo, its license and attribution travel with it.
-- **[google-research/robopianist](https://github.com/google-research/robopianist)** — reference for the MIDI-scored piano-playing task design (`minilab/PLAN.md`).
+- **[google-research/robopianist](https://github.com/google-research/robopianist)** — reference for the MIDI-scored piano-playing task design (`tracks/minilab/PLAN.md`).
 - **[Hugging Face LeRobot](https://github.com/huggingface/lerobot)** and the **SO101 / TheRobotStudio** ecosystem.
 
 ## Security & dependency policy

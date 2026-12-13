@@ -1,0 +1,42 @@
+# SO-101 manipulation lab
+
+A lab for testing control methods on the SO-101 arm (Feetech STS3215 x6): direct LeRobot control, a
+ROS2 bridge, a harness + MuJoCo twin, learned policies, and the MiniLab 3 keyboard task. Layout follows
+ICM (numbered stages, one contract per working folder, state on disk). Code lives in `src/`.
+
+## Where to go
+
+| You want to | Read |
+|---|---|
+| See the lab pipeline and what is active | `CONTEXT.md` |
+| Units, joint order, control paths, hardware, sim | `_shared/conventions.md` (load before touching joints) |
+| Run one step of the pipeline | `stages/NN_*/CONTEXT.md` |
+| Work on a research track | `tracks/<track>/CONTEXT.md` (catalog: `tracks/_index.md`) |
+| Look up a procedure | `.claude/skills/so101-concepts/SKILL.md` (hub; routes to the others) |
+| Find a past result or lesson | `docs/LAB-NOTEBOOK.md`, `docs/DIGITAL-TWIN-RUNBOOK.md` |
+| See or update the to-do list | `.colony/tasks.yaml` |
+| Start a new stage, track or check | `_templates/` |
+| Check links / rebuild indexes | `python -I _tools/links.py`, `python -I _tools/index.py` |
+| Code, tests, configs | `src/robot_manipulator/`, `tests/`, `config/` |
+
+## Commands
+
+```bash
+uv sync --extra sim --extra dev --extra midi --extra audio
+uv run pytest                 # hardware tests are deselected (-m hw to run them)
+uv run ruff check . && uv run ruff format .
+```
+
+## Hard rules
+
+1. Live arm motion only with the operator present; torque off while the scene changes. After any
+   abort (drag, voltage, stall) stop and let a person look before the next live run.
+2. One process per serial port. One heavy job (training, large eval) at a time (31 GB RAM).
+3. Joint arrays: radians in CMD order inside harness and sim; degrees only in `src/robot_manipulator/harness/units.py`.
+4. Results carry n and a 95 % interval; compare paired on the same seeds; report negative results
+   (`so101-experiments` skill).
+5. Commit or push only when asked. The GitHub repo is public: private notes stay in gitignored
+   `third_party/` and `.colony/tasks.private.yaml`. Never print secrets from `.env`.
+6. No probe scripts in the repo root. Never reintroduce OpenClaw/CMDOP.
+7. Nothing moves to the next stage until the last one's check passes (`check.md`, first line
+   `pass` or `fail: <why>`).

@@ -16,7 +16,7 @@ Read this whole file before starting a ticket. Do tickets in order; one commit p
    ONLY in `harness/units.py`. Never in env/policy code.
 6. Tests that need MuJoCo start with `mujoco = pytest.importorskip("mujoco")`.
 7. Code in `src/robot_manipulator/`; no scripts in the repo root (see CLAUDE.md hygiene note).
-8. If a ticket's acceptance can't be met, stop, write what failed into `docs/harness-sim2real.md`
+8. If a ticket's acceptance can't be met, stop, write what failed into `tracks/harness-sim2real/harness-sim2real.md`
    under "Blockers", commit, and move on only if the next ticket doesn't depend on it.
 
 ## Context (why)
@@ -183,7 +183,7 @@ pre-clip mean), plus `policy_meta.json`: `{obs_mean, obs_var, clip_obs, action_s
 obs_layout, units:"rad", sim_commit, dr, train_steps, eval_success}`.
 - Tests: 2 048-step smoke train (`--n-envs 2`, DummyVecEnv) → export → onnxruntime output matches SB3
   `predict(deterministic=True)` (atol 1e-4) on 10 random obs.
-- **Run acceptance (not in pytest):** full run; record in `docs/harness-sim2real.md`: wall time, final
+- **Run acceptance (not in pytest):** full run; record in `tracks/harness-sim2real/harness-sim2real.md`: wall time, final
   eval success with DR (target ≥ 90 %) and without DR. If < 90 %: try 6 M steps, then
   `ACTION_SCALE=0.03`; log every attempt.
 
@@ -206,7 +206,7 @@ distance, writes `EpisodeRecord`s + trajectories under `runs/harness/<ts>/`. `ho
 Real: requires `config/sim2real.yaml calibrated: true` **and** `--live`, else prints what it would
 send (dry run). Haiku tests only `sim` and `fake`.
 - Accept: `uv run harness reach --backend sim --policy runs/ppo_reach/<best>/reach.onnx --random 100 --dr`
-  ≥ 85 % success; numbers recorded in `docs/harness-sim2real.md`.
+  ≥ 85 % success; numbers recorded in `tracks/harness-sim2real/harness-sim2real.md`.
 
 ### T11 — Actuation-gap toolkit (SAGE-lite)
 `sim/gap/`:
@@ -224,7 +224,7 @@ send (dry run). Haiku tests only `sim` and `fake`.
   within 15 % and the delay exactly; compare() on identical traces gives RMSE 0, lag 0.
 
 ### T12 — Docs
-- `docs/harness-sim2real.md`: evidence page (what ran, numbers, plots paths, blockers).
+- `tracks/harness-sim2real/harness-sim2real.md`: evidence page (what ran, numbers, plots paths, blockers).
 - `CLAUDE.md`: add a short "Harness + sim" section: third control path, units rule, `config/sim2real.yaml`
   guard, commands (`uv sync --extra sim`, `uv run sim-train-reach`, `uv run harness reach …`).
 - README progress tracker rows for harness / sim reach / gap toolkit.

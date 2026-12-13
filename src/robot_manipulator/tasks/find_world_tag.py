@@ -60,7 +60,7 @@ async def scan_for_tag():
 
         import json
 
-        with open("anchor_config.json", "w") as f:
+        with open("config/legacy/anchor_config.json", "w") as f:
             json.dump({"anchor_joints": joints, "pixel_center": center}, f)
 
     else:

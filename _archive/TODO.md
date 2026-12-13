@@ -9,7 +9,7 @@
 - [x] **Retry pick & place black cube**: Created `pick_black_cube.py` to leverage the new intrinsics logic.
 - [ ] **Data Logging**: Save object coordinates to the local Skill Registry to prevent recalculations.
 
-## MiniLab 3 project (see minilab/PLAN.md + docs/EXECUTION-ROADMAP.md)
+## MiniLab 3 project (see tracks/minilab/PLAN.md + _archive/EXECUTION-ROADMAP.md)
 - [x] Phase 0 software harness (core/io/exec/eval + tests) — 2026-07-04
 - [x] `uv run bench-check` hardware verifier + Claude skill — 2026-07-04
 - [ ] Reconnect follower arm on a **direct USB port** (board not enumerating behind dock)
@@ -22,7 +22,7 @@
       (conda-packaged ROS2 + Python in ONE env, no more `unset VIRTUAL_ENV` dance);
       keep uv until that decision. pixi reuses uv for PyPI deps, so migration is cheap.
 - [ ] GitHub Projects board + prioritized issues (blocked on `gh auth login`; then run
-      `scripts/github_backlog.sh`)
+      `_tools/github_backlog.sh`)
 
 ## PincOpen gripper (follower ID 6 — replaced stock gripper 2026-07-26)
 - [x] Bring-up + range mapping + cycle test via direct serial (`robot_manipulator/gripper.py`;

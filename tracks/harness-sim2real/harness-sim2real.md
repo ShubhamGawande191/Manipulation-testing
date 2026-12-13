@@ -90,7 +90,7 @@ Out of scope for this run by design. `calibrated: false` in `config/sim2real.yam
 
 ## Calibration (diagnosis, checker, auto-calibration core)
 
-Work order: [HAIKU-CALIB-PLAN.md](HAIKU-CALIB-PLAN.md). Step 0 is `36cc2b8` (teleop tool and research notes). C1 is `a9f7899`, and C2 is `2f4429c`. No hardware was used. The cache files were only read, never written, and the live LeRobot bus is a stub that refuses to construct.
+Work order: [HAIKU-CALIB-PLAN.md](../../_archive/HAIKU-CALIB-PLAN.md). Step 0 is `36cc2b8` (teleop tool and research notes). C1 is `a9f7899`, and C2 is `2f4429c`. No hardware was used. The cache files were only read, never written, and the live LeRobot bus is a stub that refuses to construct.
 
 ### Diagnosis (`uv run calib-check`, read-only, default cache paths)
 

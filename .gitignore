@@ -41,7 +41,7 @@ checkpoints/
 *.ckpt
 *.onnx
 
-# Local reference material (not redistributed; see docs/HARNESS-SIM2REAL-PLAN.md)
+# Local reference material (not redistributed; see tracks/harness-sim2real/HARNESS-SIM2REAL-PLAN.md)
 third_party/
 assets/*.zip
 
@@ -67,3 +67,5 @@ runs/
 # Lab board tasks that must stay private
 .colony/tasks.private.yaml
 MUJOCO_LOG.TXT
+stages/*/output/*
+!stages/*/output/.gitkeep

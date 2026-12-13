@@ -150,7 +150,7 @@ https://github.com/NVlabs/ASPIRE (Apache-2.0)
 
 **For us:**
 - This is the "debugging / finding issues" half of the harness: expose `harness` as MCP tools (`run_skill`,
-  `read_state`, `camera`, `park`, `eval`) with an `AGENTS.md` like theirs. `minilab/PLAN.md` Phase 6 already lists
+  `read_state`, `camera`, `park`, `eval`) with an `AGENTS.md` like theirs. `tracks/minilab/PLAN.md` Phase 6 already lists
   `run_skill` / `move_ee`.
 - Skills' end conditions (`harness/skill.py`) are the "physical predicates". The rule that the gripper closing isn't a
   grasp maps directly to our PincOpen contact/load checks.

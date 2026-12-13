@@ -103,9 +103,9 @@ def calibrate_camera_charuco():
     # Save to JSON
     calib_data = {"camera_matrix": mtx.tolist(), "dist_coeff": dist.tolist(), "rms_error": ret}
 
-    with open("camera_intrinsics.json", "w") as f:
+    with open("config/legacy/camera_intrinsics.json", "w") as f:
         json.dump(calib_data, f, indent=4)
-    print("\nSaved intrinsics to camera_intrinsics.json!")
+    print("\nSaved intrinsics to config/legacy/camera_intrinsics.json!")
 
 
 if __name__ == "__main__":

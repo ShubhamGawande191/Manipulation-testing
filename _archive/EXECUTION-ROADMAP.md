@@ -5,7 +5,7 @@ on, a weaker-but-capable model executes. Rules for the executing model:
 
 - Work top-to-bottom through the milestones; don't reorder without a written reason here.
 - Every milestone ends with: green `uv run pytest`, an evidence page under `docs/`,
-  a commit, a push. Claims need a pytest + a run artifact (see `minilab/PLAN.md`).
+  a commit, a push. Claims need a pytest + a run artifact (see `tracks/minilab/PLAN.md`).
 - If something is ambiguous, prefer the smallest change that keeps tests green,
   and leave a `TODO(fable-review):` comment rather than redesigning.
 - After any reboot/replug: `uv run bench-check` first (see `.claude/skills/bench-check`).
@@ -22,7 +22,7 @@ must show `/dev/so101_follower`).
 2. During the run: `io.midi.MidiListener` captures events; `eval.scorer.score(PressKey(k))`
    decides success; write one `EpisodeRecord` parquet to `runs/`.
 3. Add `@hw` test asserting the primitive's joint targets stay inside `JOINT_LIMITS`.
-4. Evidence: update `docs/phase0-mvp-harness.md` with the run_id + numbers. Commit, push.
+4. Evidence: update `_archive/phase0-mvp-harness.md` with the run_id + numbers. Commit, push.
 
 ## M1 — Task suite v0 coverage (~2-3 sessions)
 
@@ -52,7 +52,7 @@ Tables generate from `runs/*.parquet` — never hand-copy numbers.
 
 - Push after every green milestone. Update README Progress Tracker.
 - `uv lock --upgrade` monthly + when Dependabot complains; `uv run pytest` gates it.
-- Once `gh auth login` is done: `scripts/github_backlog.sh` creates labeled issues;
+- Once `gh auth login` is done: `_tools/github_backlog.sh` creates labeled issues;
   keep the GitHub Project board in sync (columns: Backlog / This week / Done).
 
 ## Deferred (do NOT start early)

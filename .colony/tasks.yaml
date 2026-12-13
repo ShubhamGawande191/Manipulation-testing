@@ -119,7 +119,7 @@ tasks:
       the table edge); the ball rolled onto the floor. Fixed in software (jaw/wall clearance, lift drag
       abort, rig-moved check). Live picks paused until this is done. Also useful - cylinder height and
       inner diameter (ruler), and the PincOpen open fingertip span.
-    link: docs/REAL-RL-AUTORESET.md
+    link: tracks/rig-autoreset/REAL-RL-AUTORESET.md
     updated: 2026-11-01
   - id: rig-pick-baseline
     title: Scripted pick-and-drop baseline on the auto-reset rig (n attempts, Wilson CI)
@@ -162,7 +162,7 @@ tasks:
       Study 1 (negative): residual SAC made the base worse in 9/9 runs (60 % -> 46-56 %), prior mixing
       did not help; system-ID base worse than nominal on fake real (48 vs 60 %, 1 seed). Study 2:
       critic warm-up (+ low entropy); then n-step returns. v2 bases at 1 ms physics (no instability).
-    link: docs/REAL-RL-AUTORESET.md
+    link: tracks/rig-autoreset/REAL-RL-AUTORESET.md
     updated: 2026-11-01
 
   - id: rig-grasp-sgs
@@ -170,7 +170,7 @@ tasks:
     owner: agent
     status: todo
     detail: Pool of ~2048 reset seeds, SGS weights as in the paper; baseline runs/rig_grasp/ppo_v2_1ms_s0.
-    link: docs/REAL-RL-AUTORESET.md
+    link: tracks/rig-autoreset/REAL-RL-AUTORESET.md
     updated: 2026-11-01
 
   # ---- next projects
@@ -282,7 +282,7 @@ tasks:
     status: todo
     detail: docs/RESEARCH-deployment-harness.md backlog item 1; the insertion study now has the first version (intervals + McNemar).
     updated: 2026-10-20
-  # ---- MiniLab 3 sim environment (minilab/KICKOFF.md, 2026-11-14)
+  # ---- MiniLab 3 sim environment (tracks/minilab/KICKOFF.md, 2026-11-14)
   - id: minilab-press-force
     title: Kitchen-scale press force at MiniLab keys (note-on point and bottom-out)
     owner: you

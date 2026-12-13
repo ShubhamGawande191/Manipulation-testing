@@ -1,6 +1,6 @@
 """Smoke tests: 2 048-step PPO run -> ONNX export; ONNX matches SB3 deterministic predict.
 
-Full-length training is an acceptance run, not a test (docs/harness-sim2real.md).
+Full-length training is an acceptance run, not a test (tracks/harness-sim2real/harness-sim2real.md).
 """
 
 import json

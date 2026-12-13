@@ -13,7 +13,7 @@ if gh label list -R "$REPO" | grep -q "backlog-created"; then
   exit 0
 fi
 
-# --- labels: priority (from minilab/PLAN.md) + difficulty ---
+# --- labels: priority (from tracks/minilab/PLAN.md) + difficulty ---
 gh label create P0 -R "$REPO" --color B60205 --description "Phases 0-1: MVP + shootout" --force
 gh label create P1 -R "$REPO" --color D93F0B --description "Phases 2-3" --force
 gh label create P2 -R "$REPO" --color FBCA04 --description "Phase 4 multi-arm" --force
@@ -26,7 +26,7 @@ gh label create hardware -R "$REPO" --color 006B75 --description "needs the phys
 issue() { gh issue create -R "$REPO" --title "$1" --label "$2" --body "$3"; }
 
 issue "M0: Phase 0 exit — scripted key-press primitive, scored + logged" "P0,medium,hardware" \
-  "See docs/EXECUTION-ROADMAP.md M0. Blocked on follower arm enumerating (direct USB port; verify with \`uv run bench-check\`). Done = scorer success from live MIDI + parquet EpisodeRecord + evidence page update."
+  "See _archive/EXECUTION-ROADMAP.md M0. Blocked on follower arm enumerating (direct USB port; verify with \`uv run bench-check\`). Done = scorer success from live MIDI + parquet EpisodeRecord + evidence page update."
 issue "M1: task suite v0 primitives (sequence, hold, fader->CC, encoder->dCC)" "P0,medium,hardware" \
   "Closed-loop fader/encoder servo using MidiState. Each task scored + logged. Roadmap M1."
 issue "M2: LeRobot recording with MIDI state vector as proprio feature" "P0,hard" \

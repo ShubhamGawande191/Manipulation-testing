@@ -5,7 +5,7 @@ Paste everything below the line into a new Claude Code session in this repo (mod
 ---
 
 We're starting the Arturia MiniLab 3 project in this repo. The arm plays a MiniLab 3 MIDI keyboard,
-and MIDI is the automatic ground-truth score. Read these first: `CLAUDE.md`, `minilab/PLAN.md` (locked
+and MIDI is the automatic ground-truth score. Read these first: `AGENTS.md`, `_shared/conventions.md`, `tracks/minilab/PLAN.md` (locked
 plan), then the `so101-concepts` skill (it routes to the others). This session's goal: **build the MiniLab
 simulation environment first**, then the sim side of task suite v0. The reason: the calibrated twin we
 have is an arm twin, and no environment exists yet for the keyboard.
@@ -49,7 +49,7 @@ have is an arm twin, and no environment exists yet for the keyboard.
 **If no usable environment exists:** I may ask Gemini (Argon) to generate the MiniLab scene. If I do,
 treat its output as a draft to validate against real measurements, like any other asset.
 
-**Hard rules (also in CLAUDE.md / memory)**
+**Hard rules (also in AGENTS.md / memory)**
 - No-hype reporting: n + 95 % CI, paired comparisons, baselines, negative results and our own bugs
   (`so101-experiments` skill).
 - Commit or push only when I ask. The repo is public, so no private notes go in (those stay in the gitignored

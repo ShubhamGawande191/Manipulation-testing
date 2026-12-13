@@ -1,6 +1,6 @@
 # Phase 0 — MVP harness (evidence page)
 
-Per `minilab/PLAN.md`: a claim counts as true only with (a) a pytest, (b) a
+Per `tracks/minilab/PLAN.md`: a claim counts as true only with (a) a pytest, (b) a
 logged run artifact, (c) a wiki page linking both. This page is the local
 draft of the wiki page.
 

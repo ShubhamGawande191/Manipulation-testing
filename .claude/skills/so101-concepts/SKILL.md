@@ -24,7 +24,7 @@ One arm (SO-101, 6x Feetech STS3215, IDs 1-6, PincOpen gripper + wrist camera), 
 | Harness + twin | `harness/`, `sim/` | **radians, CMD order**; degrees only inside `harness/units.py` | skills, policies, sim2real, experiments |
 
 CMD order: `shoulder_pan, shoulder_lift, elbow_flex, wrist_flex, wrist_roll, gripper`.
-`joint_states` (STATE order) is alphabetical. Mixing the two is the classic bug; see CLAUDE.md's table.
+`joint_states` (STATE order) is alphabetical. Mixing the two is the classic bug; see the table in `_shared/conventions.md`.
 
 What the servo actually is (measured, see blog draft and runbook §9): P/D position loop with **I = 0**,
 P 16 (24 on lift/elbow), acceleration 254 (no profile). At rest it is a spring (~18 N.m/rad on the lift),
