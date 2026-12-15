@@ -1,0 +1,116 @@
+{
+ "meta": {
+  "particles": 9409,
+  "dt": 0.0033333333333333335,
+  "horizon_steps": 300,
+  "reference": "SolverVBD 200 iterations",
+  "nedo_precision": "fp32",
+  "gpu": "NVIDIA GeForce RTX 3060 Laptop GPU"
+ },
+ "rows": [
+  {
+   "solver": "vbd",
+   "iters": 5,
+   "ms_median": 0.5930507974994725,
+   "ms_ci95": [
+    0.5916416900004151,
+    0.6025508224996656
+   ],
+   "err_rms_mm": 174.8843231201172,
+   "err_max_mm": 281.4372253417969,
+   "n_timed_blocks": 10,
+   "steps_per_block": 200
+  },
+  {
+   "solver": "vbd",
+   "iters": 10,
+   "ms_median": 1.1774823025001524,
+   "ms_ci95": [
+    1.1741722149997713,
+    1.1943336000001636
+   ],
+   "err_rms_mm": 221.5953826904297,
+   "err_max_mm": 464.280029296875,
+   "n_timed_blocks": 10,
+   "steps_per_block": 200
+  },
+  {
+   "solver": "vbd",
+   "iters": 20,
+   "ms_median": 2.3669888024994634,
+   "ms_ci95": [
+    2.3491389050002454,
+    2.386875344999453
+   ],
+   "err_rms_mm": 180.73556518554688,
+   "err_max_mm": 384.7454528808594,
+   "n_timed_blocks": 10,
+   "steps_per_block": 200
+  },
+  {
+   "solver": "vbd",
+   "iters": 40,
+   "ms_median": 4.726909375000332,
+   "ms_ci95": [
+    4.725205524999865,
+    4.730508789999703
+   ],
+   "err_rms_mm": 122.19379425048828,
+   "err_max_mm": 297.3524475097656,
+   "n_timed_blocks": 10,
+   "steps_per_block": 200
+  },
+  {
+   "solver": "nedo",
+   "iters": 2,
+   "ms_median": 2.332677869999884,
+   "ms_ci95": [
+    2.308332475000725,
+    2.3617286649994185
+   ],
+   "err_rms_mm": 493.2873840332031,
+   "err_max_mm": 1040.45849609375,
+   "n_timed_blocks": 10,
+   "steps_per_block": 200
+  },
+  {
+   "solver": "nedo",
+   "iters": 5,
+   "ms_median": 5.821455960000321,
+   "ms_ci95": [
+    5.810015137500386,
+    5.829364582500034
+   ],
+   "err_rms_mm": 299.5944519042969,
+   "err_max_mm": 510.3549499511719,
+   "n_timed_blocks": 10,
+   "steps_per_block": 200
+  },
+  {
+   "solver": "nedo",
+   "iters": 10,
+   "ms_median": 11.668299920000322,
+   "ms_ci95": [
+    11.65604576000078,
+    11.67976868249923
+   ],
+   "err_rms_mm": 103.16170501708984,
+   "err_max_mm": 247.8516082763672,
+   "n_timed_blocks": 10,
+   "steps_per_block": 200
+  },
+  {
+   "solver": "nedo",
+   "iters": 20,
+   "ms_median": 25.08809398999972,
+   "ms_ci95": [
+    23.850790684999765,
+    25.181613377500298
+   ],
+   "err_rms_mm": 20.648086547851562,
+   "err_max_mm": 73.78775787353516,
+   "n_timed_blocks": 10,
+   "steps_per_block": 200
+  }
+ ]
+}

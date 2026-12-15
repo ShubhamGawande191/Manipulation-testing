@@ -5,6 +5,24 @@ being called a bug, with a minimal reproduction, the workaround we use, and a dr
 file ones are on the lab board (`.colony/tasks.yaml`, `owner: you`). Add new ones here as they
 come up: library + version, repro, workaround, candidate fix, upstream status.
 
+## Where contributions land (scouted 2026-12-15)
+
+Last 200 merged PRs and last 100 closed issues per repo, from GitHub. Upstream commits carry only
+the user's name: mujoco_warp and newton-neural reject AI co-author lines.
+
+| repo | outside PRs merged | typical outside PR | time to merge | notes |
+|---|---|---|---|---|
+| newton-physics/newton | 37 / 200 | ~110 lines, 3 files: collision, perf, importer fixes | ~39 h | most open to outsiders: 17 of 27 fixed outside bug reports were fixed by outside PRs (labels stability, collision, vbd, builder). EasyCLA. `AGENTS.md`: regression test must fail before the fix. |
+| google-deepmind/mujoco | most (Copybara sync) | ~50 lines, 2 files: sysid, USD, loader bugs | ~11 days | Google CLA; 12 of 96 outside issues closed as not planned. |
+| google-deepmind/mujoco_warp | 57 / 200 | ~110 lines: colliders, sensors, solver helpers | ~6 days | Google CLA; plain-prose PR body; no AI co-authors. |
+| mujocolab/mjlab | 63 / 200 | ~40 lines: bug fixes in envs, actuators, viewer | ~10 h | fast; features need an issue first. |
+| newton-physics/newton-neural | core team only so far | - | - | young (Nov 2026); reviewing open PRs (e.g. #8 NeDO) is the entry point. |
+| facebookresearch/project_superdex | none (internal mirror) | - | - | contribute via issues; ours: #6, #7 below. |
+
+Candidates from our own work: NeDO PR #8 review (2 of 9 examples fail on an RTX 3060, `tracks/nedo-solver/verdict.md`);
+SuperDex Linux issues (#7 here + the runtime-physics guard and teleop allow-list in
+`tracks/multi-sim/SUPERDEX-TELEOP.md`). Ask before posting anything.
+
 | # | Library | Bug | Upstream status (2026-10-20) | Ready to file |
 |---|---|---|---|---|
 | 1 | cuRobo | `RobotBuilder` CUDA device assert when mimic followers' leader joint has no geometry | **present on main** (`78fd485`), not reported | ✅ issue (+ PR possible) |

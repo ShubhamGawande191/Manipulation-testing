@@ -1,0 +1,90 @@
+{
+ "meta": {
+  "particles": 9409,
+  "dt": 0.0033333333333333335,
+  "horizon_steps": 300,
+  "reference": "SolverVBD 800 iterations",
+  "nedo_precision": "tf32",
+  "gpu": "NVIDIA GeForce RTX 3060 Laptop GPU"
+ },
+ "rows": [
+  {
+   "solver": "vbd",
+   "iters": 40,
+   "ms_median": 5.21038032999968,
+   "ms_ci95": [
+    5.041408040001443,
+    5.342006099999708
+   ],
+   "err_rms_mm": 129.92758178710938,
+   "err_max_mm": 330.0992431640625,
+   "n_timed_blocks": 5,
+   "steps_per_block": 100
+  },
+  {
+   "solver": "vbd",
+   "iters": 100,
+   "ms_median": 12.859289210000497,
+   "ms_ci95": [
+    12.692217700000583,
+    12.999882699996306
+   ],
+   "err_rms_mm": 48.041290283203125,
+   "err_max_mm": 163.603759765625,
+   "n_timed_blocks": 5,
+   "steps_per_block": 100
+  },
+  {
+   "solver": "vbd",
+   "iters": 200,
+   "ms_median": 26.67247357999713,
+   "ms_ci95": [
+    26.255728520000048,
+    27.099797800001397
+   ],
+   "err_rms_mm": 11.013084411621094,
+   "err_max_mm": 63.45760726928711,
+   "n_timed_blocks": 5,
+   "steps_per_block": 100
+  },
+  {
+   "solver": "vbd",
+   "iters": 400,
+   "ms_median": 53.31027969999923,
+   "ms_ci95": [
+    50.03165736000028,
+    55.52668539000024
+   ],
+   "err_rms_mm": 2.407553195953369,
+   "err_max_mm": 11.21899127960205,
+   "n_timed_blocks": 5,
+   "steps_per_block": 100
+  },
+  {
+   "solver": "nedo",
+   "iters": 20,
+   "ms_median": 19.75435431999813,
+   "ms_ci95": [
+    19.74650926999857,
+    19.76254397000048
+   ],
+   "err_rms_mm": 28.504840850830078,
+   "err_max_mm": 105.71521759033203,
+   "n_timed_blocks": 5,
+   "steps_per_block": 100
+  },
+  {
+   "solver": "nedo",
+   "iters": 40,
+   "ms_median": 40.45791102000294,
+   "ms_ci95": [
+    40.43622597000194,
+    40.48180550000325
+   ],
+   "err_rms_mm": 6.036318302154541,
+   "err_max_mm": 29.87139892578125,
+   "n_timed_blocks": 5,
+   "steps_per_block": 100
+  }
+ ]
+}
