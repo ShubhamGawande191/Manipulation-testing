@@ -14,6 +14,7 @@ ICM (numbered stages, one contract per working folder, state on disk). Code live
 | Work on a research track | `tracks/<track>/CONTEXT.md` (catalog: `tracks/_index.md`) |
 | Look up a procedure | `.claude/skills/so101-concepts/SKILL.md` (hub; routes to the others) |
 | Find a past result or lesson | `docs/LAB-NOTEBOOK.md`, `docs/DIGITAL-TWIN-RUNBOOK.md` |
+| See what was tried, kept or reverted (and open issues) | `ledger.jsonl`, `tracks/<track>/issues/` (written by the research-harness CLI) |
 | See or update the to-do list | `.colony/tasks.yaml` |
 | Start a new stage, track or check | `_templates/` |
 | Check links / rebuild indexes | `python -I _tools/links.py`, `python -I _tools/index.py` |

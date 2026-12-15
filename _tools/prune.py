@@ -33,6 +33,7 @@ ROOT_ALLOW = {
     "CLAUDE.md",
     "CONTEXT.md",
     "README.md",
+    "ledger.jsonl",  # research-harness ledger: every kept / reverted / diagnostic change
     "pyproject.toml",
     "uv.lock",
     ".gitignore",
@@ -131,6 +132,9 @@ def modules(files: list[str], text: dict[str, str]) -> list[str]:
         ]
         rel_import = re.compile(
             rf"from \.+\w*(\.\w+)* import [^\n]*\b{re.escape(stem)}\b|from \.+{re.escape(stem)}\b"
+            # multi-line form: from pkg import (\n    a,\n    stem,\n)
+            rf"|from (\.+|{re.escape(parent)})\w*(\.\w+)* import \("
+            rf"(?:(?!\n\))[\s\S])*\b{re.escape(stem)}\b"
         )
         if named_elsewhere(needles, p, text):
             continue

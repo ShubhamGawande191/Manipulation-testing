@@ -48,6 +48,30 @@ is the keyboard pose (10 per condition, `perturb_pose` sd 2 mm xy, 1 deg yaw, se
 - Video: `uv run minilab-sim video --bpm 60 --max-vel 1.0` (side and overview cameras, piano roll,
   sound synthesised from the emitted MIDI). Runs: `runs/minilab_sim/tempo-jb-v*`, `pose-sens/`,
   `practise-on-misplaced/`, `pooled/`, `video/`.
+- Faster tempo: with the shorter rise and settle, 120 bpm plays 51/51 on the nominal keyboard at a
+  3 rad/s joint speed cap (2 rad/s: 50; 140 bpm at 3 rad/s: 50 with 1 extra; 160 bpm: 46). 3 rad/s is
+  an extrapolation of the twin's actuator fit; the real arm has only been run at 1 rad/s.
+- Contact audit (`minilab-sim contacts`): logs every arm-keyboard contact and how far each unplayed
+  key moved relative to its trigger. In the MIDI-clean 60 bpm play at 1 rad/s, an unplayed key (F4)
+  reached 80 % of its trigger, and the second fingertip rested on neighbouring keys for about 42 s
+  of the 60 s; deepest overlap 0.8 mm. MIDI scores this as perfect. Cause: the closed fingertip
+  pair is about 18 mm wide on keys modelled 20 mm wide (draft numbers). Opened issue
+  `tracks/minilab/issues/001`; target below 50 % on the nominal and misplaced keyboards. Needs the
+  caliper key width; a narrow printed stylus is the candidate fix.
+- Camera mount: replaced the photo-estimated stand-in boxes with the user's printed U20 mount
+  (95 % of the real part lay outside the old boxes). First placement was upside down (caught by
+  the user from a render). Now placed by putting the camera tray at the calibrated wrist camera and
+  fitting the U-channel to the gripper motor, which moved the camera 14 mm / 15 deg from the
+  calibration: an estimate until checked against the real part. The mount never touches the
+  keyboard in the song.
+- Process miss: the tuning runs above were done without gates written first and backfilled into
+  `ledger.jsonl` afterwards; recorded in the research-harness friction log.
+- Methods narrowed by the user: scripted planner + practice (incumbent), ACT, SmolVLA, ManiFlow, RL
+  with a MIDI reward; no Diffusion Policy or Multitask DiT; no teleoperation for this task.
+- Cinematic render: `minilab-sim export-anim`, then
+  `tracks/blender-pipeline/minilab/cinematic.py` (Blender, EEVEE, 8 shots incl. the calibrated
+  wrist camera; keys glow when the twin's MIDI says they sounded) and `make_film.py` (FluidSynth
+  piano from the emitted MIDI, lyrics timed to the played notes).
 
 ## 2026-11-14
 

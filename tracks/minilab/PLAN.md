@@ -12,8 +12,13 @@ evidence page. MVP first; stretch items only when their phase begins.
 - Sim: **MuJoCo** (Menagerie `trs_so_arm100` + custom MJCF for the MiniLab 3). Genesis = optional appendix if it
   runs acceptably on 6 GB. No Isaac.
 - Arms: 2× 12 V followers + 2× leaders converted to 7.4 V followers (per-arm PSU, calibration, config — already handled).
-- Teleop: user's existing Quest 3 VR implementation. No phospho.
-- Policies: **ACT, Diffusion Policy, Multitask DiT, SmolVLA**. On 6 GB: small batch + grad accumulation,
+- Teleop: user's existing Quest 3 VR implementation. No phospho. *Amended 2026-12-15 (user): no
+  teleoperation for the MiniLab task; demonstrations come from the scripted planner (twin, then real
+  arm), so every learned policy is first an imitation of the scripted expert and must beat it
+  somewhere (pose error, gains, speed) to earn its place.*
+- Policies: **ACT, SmolVLA, ManiFlow, RL (MIDI reward)**, against the scripted planner + practice from
+  MIDI as the incumbent. *Amended 2026-12-15 (user): Diffusion Policy and Multitask DiT dropped
+  (ManiFlow covers the flow/diffusion family); RL added.* On 6 GB: small batch + grad accumulation,
   freeze vision towers / LoRA where needed. Precision decided empirically.
 - Action space: absolute + relative **joint positions** now; reserve an `ee_delta` config flag for the later
   human-video phase (not MVP).
@@ -52,11 +57,12 @@ press key K · 3-key sequence · press-and-hold · fader → target CC value · 
 - **Phase 0 — MVP harness.** Items 1–10 above. Exit criterion: a scripted classical primitive passes task suite
   v0 with logged evidence and green tests.
 - **Phase 1 — Blog 1: inference-method shootout (single arm, RTX 3060).**
-  Policies: ACT, DP, DiT, SmolVLA. Executors: sync vs temporal ensembling vs async vs RTC (+ stretch methods).
+  Policies: ACT, SmolVLA, ManiFlow, RL (amended 2026-12-15). Executors: sync vs temporal ensembling vs async vs RTC (+ stretch methods).
   Systems: fp32/bf16/int8 (TorchAO), torch.compile; TensorRT in round 2. Chunk_len ∈ {8, 16, 32}.
   Report: latency / achieved Hz / jitter vs MIDI success + velocity error.
 - **Phase 2 — Blog 2: self-scoring improvement loop.**
-  Curriculum over task suite; DAgger-style corrections via VR teleop; optional HIL-SERL (RL with MIDI reward).
+  Curriculum over task suite; RL with MIDI reward (HIL-SERL style, without human interventions). VR
+  corrections dropped (amended 2026-12-15: no teleop for this task).
   Add MIDI-state + audio features to the observation and measure the delta they contribute.
 - **Phase 3 — Blog 3: classical vs learned vs orchestrated → hybrid-best.**
   Classical: SAM 3 concept-prompt masks → 3D (AprilTag board or fixed-plane prior) → IK primitives.
