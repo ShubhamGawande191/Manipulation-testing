@@ -4,6 +4,43 @@ Dated entries: what we tried, what came out (with n and intervals), what was wro
 decided what we did. This is the raw material for the blog posts; the runbook holds the procedures,
 `.colony/tasks.yaml` holds what's next. Negative results and our own mistakes go in here too.
 
+## 2026-12-15
+
+**MiniLab Jingle Bells on the twin: speed, keyboard placement, and a practice bug. Same caveat as
+2026-11-14: every keyboard number is an unmeasured draft, so these say what matters, not what the
+real arm will do.** Song: Jingle Bells chorus, 51 notes, C4-G4. Unit of analysis for held-out runs
+is the keyboard pose (10 per condition, `perturb_pose` sd 2 mm xy, 1 deg yaw, seed 0), not the note.
+
+- Speed (nominal keyboard, 6 practice passes, on time = within 30 ms, of 51): 60 bpm is 51/51 at
+  every cap. 120 bpm: 49 at 1.0 rad/s (2 wrong notes), 51 played / 46 on time at 1.5, 48 at 2.0.
+  The late notes follow long jumps. Only 1.0 rad/s has been run on the real arm.
+- Placement matters more than speed. Learned at the nominal pose and played on the 10 misplaced
+  keyboards, clean plays (all on time, no extra note) at 2 rad/s were 5/10 at 60 bpm (Wilson 95 %
+  0.24-0.76) and 0/10 at 120. Every extra note was the white key just below the target, 4-26 ms
+  after it. One factor at a time (90 bpm): yaw +0.5 deg and up, or a sideways shift of -1 mm and
+  more towards the low notes, adds extras; the other directions and depth (x +-3 mm) add none. The
+  clean window is ~4 mm wide and sits off-centre (-1 to +3 mm) at the 5 mm fingertip offset.
+- Negative result: centring the window (fingertip offset 5 -> 6.5 mm) did not help over the 10
+  poses (fewer extras on 4-5 poses, more on 1-4; best sign test p 0.22) and lost note 72 in the key
+  suite (the finger lands on the chassis cheek). Reverted.
+- Practising on the misplaced keyboard itself (what the real arm will do: it only knows the measured
+  pose, MIDI tells it what it hit), 90 bpm, 2 rad/s, same 10 poses, paired:
+  old practice 5/10 clean, 18 extras; fixed practice 10/10 clean (0.72-1.00), 0 extras; better on
+  5 poses, worse on none (two-sided sign test p 0.06). At 120 bpm extras fell from 47 to 0 but no
+  pose is clean: 476-479/510 on time, the late notes after long jumps remain.
+- Our bug: practice ignored a neighbour that sounded if that neighbour was also the previous or next
+  song note. In Jingle Bells the grazed D4 under E4 is exactly such a note, so the commonest graze was
+  never corrected. Fix: a song neighbour sounding within 60 ms of the press counts as a graze
+  (`graze_window_s`; regression test `test_graze_of_a_song_neighbour_moves_the_aim`).
+- Rejected draft: pooling all grazes into one rigid sideways + yaw aim correction. Same 10/10 as
+  the one-line fix (120 bpm: 0 vs 2 extras), so the extra code was removed.
+- For the real arm: register the keyboard pose to about 1 mm and 0.5 deg if possible, and expect a
+  few practice passes to remove what is left. Next on the twin: the late notes after long jumps at
+  120 bpm (the slide, not the plunge, is late).
+- Video: `uv run minilab-sim video --bpm 60 --max-vel 1.0` (side and overview cameras, piano roll,
+  sound synthesised from the emitted MIDI). Runs: `runs/minilab_sim/tempo-jb-v*`, `pose-sens/`,
+  `practise-on-misplaced/`, `pooled/`, `video/`.
+
 ## 2026-11-14
 
 **MiniLab 3 sim environment, first version (CPU). Everything about the keyboard is a DRAFT: no dimension,

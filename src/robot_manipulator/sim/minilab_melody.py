@@ -102,6 +102,7 @@ class MelodyParams:
     shift_both: float = 0.15  # or as well: this fraction of the distance between the two keys
     shift_max_m: float = 0.012
     neighbour_window_s: float = 0.12
+    graze_window_s: float = 0.06  # a song neighbour sounding this close to the press is a graze
     slide_vel: float = 3.0  # rad/s assumed for slide timing when there is no speed cap
     tol_s: float = 0.03  # "on time" for scoring
 
@@ -295,9 +296,10 @@ class MelodyPlayer:
             wrong = [
                 e.number
                 for e in ons
-                if e.number not in around
+                if e.number != note
                 and abs(e.number - note) <= 2
-                and abs(e.t - when) <= pp.neighbour_window_s
+                and abs(e.t - when)
+                <= (pp.graze_window_s if e.number in around else pp.neighbour_window_s)
             ]
             if wrong:
                 gain = pp.shift_missed if err is None else pp.shift_both
@@ -311,14 +313,16 @@ class MelodyPlayer:
                 self.leads[i] += pp.lead_gain * err
         self.leads = np.clip(self.leads, 0.02, 0.3)
 
-    def practise(self, passes: int) -> list[Performance]:
-        """Play, learn, repeat. Returns every pass plus a final one with the learned settings."""
+    def practise(self, passes: int, true_cfg: dict | None = None) -> list[Performance]:
+        """Play, learn, repeat. Returns every pass plus a final one with the learned settings.
+        ``true_cfg``: practise on a keyboard placed differently from where the plan thinks it is
+        (the real case: the arm only knows the measured pose; MIDI tells it what it hit)."""
         history = []
         for _ in range(passes):
-            perf = self.play()
+            perf = self.play(true_cfg)
             history.append(perf)
             self.learn(perf)
-        history.append(self.play())
+        history.append(self.play(true_cfg))
         return history
 
 

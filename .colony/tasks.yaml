@@ -368,13 +368,12 @@ tasks:
     owner: agent
     status: doing
     detail: >-
-      IN PROGRESS (sim/minilab_melody.py, `uv run minilab-sim play|tempo-sweep`; no tests or
-      notebook entry yet). 120 bpm with a 2 rad/s joint speed cap - all 51 notes, no wrong
-      notes, 48 within 30 ms; 3 notes after long jumps stay 46-90 ms late because practice
-      moves the plunge time but the slide before it is what is late. At the validated 1 rad/s
-      cap 120 bpm is not clean (48/51). Speeds above 1 rad/s are untested on the real arm and
-      unvalidated in the twin. Session stopped at the usage limit.
-    updated: 2026-11-15
+      60 bpm clean at 1 rad/s (51/51). Placement is the bigger risk: a 2 mm / 1 deg keyboard error
+      grazes the lower neighbour; fixed a practice bug so practising on the misplaced keyboard
+      gives 10/10 clean poses at 90 bpm (was 5/10). Open: late notes after long jumps at 120 bpm.
+      Tests in tests/test_sim_minilab_melody.py; video via `minilab-sim video`. LAB-NOTEBOOK 2026-12-15.
+    link: docs/LAB-NOTEBOOK.md
+    updated: 2026-12-15
   - id: minilab-warp-port
     title: Port the MiniLab env to Playground/Warp; check CPU vs GPU on a fixed rollout first
     owner: agent
