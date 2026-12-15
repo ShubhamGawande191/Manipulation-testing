@@ -312,9 +312,48 @@ ls -la /dev/so101_*
 
 ## Credits
 
-- **[legalaspro/so101-ros-physical-ai](https://github.com/legalaspro/so101-ros-physical-ai)** — the ROS2 packages this project's `~/ros2_ws/` workspace is built from (`so101_bringup`, hardware configs). If any of it ships in or with this repo, its license and attribution travel with it.
-- **[google-research/robopianist](https://github.com/google-research/robopianist)** — reference for the MIDI-scored piano-playing task design (`tracks/minilab/PLAN.md`).
-- **[Hugging Face LeRobot](https://github.com/huggingface/lerobot)** and the **SO101 / TheRobotStudio** ecosystem.
+This lab stands on other people's work. Assets and data that we only download are not
+redistributed here; renders in this repo contain them and are credited below.
+
+**Repo structure**
+- [RinDig/icm-architect](https://github.com/RinDig/icm-architect) (MIT): the ICM workspace layout
+  (numbered stages, one contract per folder, state on disk) used for `AGENTS.md`, `stages/`, `tracks/`.
+
+**Robot, models and control**
+- [TheRobotStudio SO-ARM100 / SO-101](https://github.com/TheRobotStudio/SO-ARM100) and
+  [Hugging Face LeRobot](https://github.com/huggingface/lerobot) (Apache-2.0): the arm and its control stack.
+- [MuJoCo Menagerie `robotstudio_so101`](https://github.com/google-deepmind/mujoco_menagerie) (Apache-2.0):
+  the vendored SO-101 MJCF and meshes (`src/robot_manipulator/sim/assets/so101/SOURCE.md`).
+- [Pollen Robotics PincOpen](https://pollen-robotics.github.io/PincOpen/) (CC BY-SA 4.0) gripper design;
+  [CNURobotics/pinc_open_driver](https://github.com/CNURobotics/pinc_open_driver) (Apache-2.0) meshes and kinematics.
+- [MuJoCo](https://github.com/google-deepmind/mujoco) and [MuJoCo Playground](https://github.com/google-deepmind/mujoco_playground) (Apache-2.0),
+  [Gymnasium](https://github.com/Farama-Foundation/Gymnasium), [Stable-Baselines3](https://github.com/DLR-RM/stable-baselines3),
+  [ONNX Runtime](https://github.com/microsoft/onnxruntime): simulation, training and deployment.
+- [legalaspro/so101-ros-physical-ai](https://github.com/legalaspro/so101-ros-physical-ai): the ROS2 packages
+  the `~/ros2_ws/` workspace is built from (`so101_bringup`, hardware configs).
+- [NVlabs cuRobo](https://github.com/NVlabs/curobo) (IK benchmark, `integrations/curobo/`) and Meta SuperDex
+  (`tracks/multi-sim/`), run in their own environments.
+
+**Scenes and data**
+- [Blender](https://www.blender.org/) (Cycles) renders every scene image.
+- [Poly Haven](https://polyhaven.com/) (CC0): HDRIs, PBR textures and models in the kitchen scenes.
+- [InSpatio R2S2R](https://huggingface.co/datasets/inspatio/R2S2R) (CC BY 4.0): supermarket product models
+  in the scenes; the R2S2R paper (arXiv 2612.21930) shaped our lighting and deployment checks.
+- [EPIC-KITCHENS-100](https://epic-kitchens.github.io/) (Damen et al., IJCV 2022; CC BY-NC 4.0): six videos
+  used locally as a real-kitchen lighting reference. Only summary statistics are in this repo.
+- [Infinigen](https://github.com/princeton-vl/infinigen) (BSD-3): trialled for room layout.
+
+**Ideas and methods** (details and critiques in `docs/LITERATURE-SIM2REAL.md`)
+- [Tune to Learn](https://younghyopark.me/tune-to-learn/) (Bronars, Park, Agrawal): controller gains vs
+  learning, the starting point of the servo study.
+- MolmoSpaces-CommonSense (arXiv 2610.41377) and FATE-VLA (arXiv 2606.02307): clutter and failure-seeking
+  evaluation; our paired long-tail design targets the gap between them.
+- [google-research/robopianist](https://github.com/google-research/robopianist): the MIDI-scored task design
+  for the MiniLab track.
+
+**Tools**
+- [Station-Sciences/bot-crossing](https://github.com/Station-Sciences/bot-crossing) (MIT): the lab board
+  integration (`integrations/bot-crossing/`).
 
 ## Security & dependency policy
 
