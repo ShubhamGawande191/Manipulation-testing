@@ -34,6 +34,14 @@ is the keyboard pose (10 per condition, `perturb_pose` sd 2 mm xy, 1 deg yaw, se
   (`graze_window_s`; regression test `test_graze_of_a_song_neighbour_moves_the_aim`).
 - Rejected draft: pooling all grazes into one rigid sideways + yaw aim correction. Same 10/10 as
   the one-line fix (120 bpm: 0 vs 2 extras), so the extra code was removed.
+- Late notes at 120 bpm. Raising the practice lead cap (0.3 -> 0.5 s) changed nothing: the plunge
+  cannot start before the slide ends, so the fixed phases decide. G4 -> C4 needs ~770 ms of travel
+  at 1 rad/s against a 500 ms gap, so that note is lost at that cap whatever the timing. Shorter
+  rise and settle (0.05 -> 0.03 s, 0.04 -> 0.02 s), with practice on each of the 10 misplaced
+  keyboards, paired: 120 bpm 2 rad/s on time 478 -> 494/510, better on 9 poses, worse on 0 (sign
+  test p 0.004); 1 rad/s 418 -> 437, 10/0 (p 0.002); 90 bpm unchanged at 510/510; extras 2 -> 1 and
+  28 -> 27. Made the default. Caveat: a 30 ms rise is a twin number; the real servos may not lift
+  that fast, which is a first thing to check on the arm. Still 0/10 clean poses at 120 bpm.
 - For the real arm: register the keyboard pose to about 1 mm and 0.5 deg if possible, and expect a
   few practice passes to remove what is left. Next on the twin: the late notes after long jumps at
   120 bpm (the slide, not the plunge, is late).

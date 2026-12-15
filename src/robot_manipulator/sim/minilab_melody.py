@@ -79,7 +79,7 @@ def load_song(name: str) -> Song:
 class MelodyParams:
     hover_m: float = 0.004  # fingertip height above the key tops between notes
     plunge_s: float = 0.05  # commanded time from hover to full depth
-    rise_s: float = 0.05
+    rise_s: float = 0.03  # was 0.05; 2026-12-15 notebook: more notes on time at 120 bpm
     overpress_m: float = 0.004  # commanded depth past bottom-out, first guess
     lead_s: float = 0.10  # plunge starts this long before the note should sound, first guess
     gate: float = 0.5  # held fraction of the time to the next note
@@ -90,7 +90,7 @@ class MelodyParams:
     finger_offset_m: float = 0.005  # as in `minilab_press.PressParams`
     margin: float = 0.05  # rad kept from the joint limits
     hz: float = 50.0
-    settle_s: float = 0.04  # be over the next key this long before its plunge starts
+    settle_s: float = 0.02  # be over the next key this long before its plunge starts (was 0.04)
     # Joint speed cap on the commands, rad/s (None = none). The real arm has only been run, and
     # the twin only checked, up to 1.0 rad/s; the harness clips to its `--max-vel` in any case.
     max_vel: float | None = 1.0
