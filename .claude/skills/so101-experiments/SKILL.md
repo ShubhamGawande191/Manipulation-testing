@@ -25,6 +25,12 @@ Negative results and our own bugs get written up; they are what makes the rest c
 3. **Simplest strong baseline** in the comparison (in the insertion study a 10-line integral loop beat everything).
 4. **Pairing.** Same seeds / initial states / perturbation draws for every variant (episode i draws from
    `rng([seed, i])`), so variants are compared episode by episode.
+   **Same seed is not same result on GPU.** Warp (MuJoCo Warp, Newton, Playground's Warp backend)
+   defaults to `wp.config.deterministic = wp.DeterministicMode.NOT_GUARANTEED`: floating-point atomic
+   sums run in a different order each launch, so two runs with one seed drift apart (contact-rich
+   rollouts diverge fast). Set `wp.config.deterministic = wp.DeterministicMode.RUN_TO_RUN` before the
+   first kernel launch for bit-exact repeats of Warp's supported atomics on one GPU (`GPU_TO_GPU` across GPUs; both cost speed;
+   present in our Warp 1.18.0). Without it, report seed spread as noise. Either way, verify per sim: run one seed twice, compare.
 5. **Power.** Pick n from the effect you need to see (two-sided, 80 % power, alpha 0.05, unpaired):
 
    | from -> to | n per arm |

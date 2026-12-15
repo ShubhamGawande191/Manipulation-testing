@@ -13,6 +13,8 @@ come up: library + version, repro, workaround, candidate fix, upstream status.
 | 4 | cuRobo | `lock_joints` with a joint not in the tree: bare `KeyError` | fixed on main (clear `ValueError`) | — |
 | 5 | cuRobo | IK with `self_collision_check=False` and no scene: seed stage has no costs (`torch.cat` of empty list) | seen with our SO-101 config only; **not reproduced with Franka** | needs a minimal repro |
 | 6 | SuperDex 1.1.0 | DOF forces on a shapeless, near-massless link (MJCF-style four-bar "coupler") have no effect, even with gravity off and no transmissions | not yet checked against main | needs a repro on a bundled bot |
+| 7 | SuperDex (main `1f8d46d`) | Linux editor: `hydrate_plugins.py` builds Mochi with `-mavx2` (SIMD types 16/32-byte aligned) while the editor modules compile it with `MOCHI_UNREAL_LINUX_EDITOR=1` (scalar, 4-byte aligned); 54 struct layouts differ and the editor segfaults on startup in `USuperDexBot::MaterializeSensorParamFiles` | **present on main**, no issue (searched 2026-12-13) | ✅ issue (+ PR possible) |
+| 8 | ALVR 20.13 Linux compositor wrapper + SteamVR 2.19.7 (NVIDIA) | `vrcompositor` SIGSEGV in `libnvidia-glcore` right after "Startup Complete" whenever ALVR 20.13's `vrcompositor-wrapper` (Vulkan layer + DRM-lease shim) is installed; same on NVIDIA 580.178.04/580.196.07 and SteamVR current/`previous` | **resolved locally 2026-12-13**: restore SteamVR's real compositor + ALVR nightly `v21.0.0-dev14+nightly.2026.11.08` (direct-mode API, alvr-org/ALVR PR 3398; see ALVR#3484, #3296, #3466) | nothing to file; known upstream |
 
 Repro script for the cuRobo items: `integrations/curobo/upstream_repros.py` (uses only cuRobo's
 bundled Franka). Run it against the installed release and against main:
@@ -124,3 +126,63 @@ transmissions, as SuperDex's own 2F-85 drives its knuckle. Gripper then closes t
 2F-85 prefab), check against main, and check whether Mochi treats links without a shape as
 massless on purpose (its self-contact rule mentions "links with no shape").
 
+
+---
+
+## 7. SuperDex: Linux editor ABI mismatch, editor crashes on startup
+
+**Where it bites:** `SuperDexUnreal` on Ubuntu 24.04 with Unreal 5.5.4, after
+`python3 hydrate_plugins.py --ue-root <UE>` and a clean editor build (111/111). Opening the project
+segfaults (`SIGSEGV` reading 0x80) in `USuperDexBot::MaterializeSensorParamFiles`
+(`SuperDexBot.cpp:271`, called from `FSuperDexBotLoader::LoadBotPrefab`).
+
+**Cause, measured:** the same headers produce different layouts in the two builds. With clang's
+`-fdump-record-layouts` on a probe that includes `superdex_robotics.h`, using the plugin's defines
+(`MOCHI_UNREAL_LINUX=1 MOCHI_UNREAL_LINUX_EDITOR=1`, UBT's `-msse4.2`) vs the library's
+(`cmake/settings.cmake` adds `-mavx2 -mfma ...`): 54 of 1,186 types differ, e.g. `mochi::Simd<float,4>`
+align 4 vs 16, `mochi::TransformRT` 28 vs 32 bytes, `mochi::Box` 40 vs 48. `mochi_platform.h` turns
+AVX2 off for the editor only when `__AVX2__` is not defined, but the library build defines it.
+
+**Workaround (local, in `hydrate_plugins.py`, Linux cxx_flags):** add `-DMOCHI_USE_SIMD=0`, so the
+library uses Mochi's scalar `Simd` like the editor modules. Layout diff then 0 of 1,186 types.
+Costs SIMD speed in the editor; a Linux *game* target (AVX2 on) would need the SIMD library.
+
+**Candidate fix:** on Linux build two library variants (editor: no `-mavx2` / `MOCHI_USE_SIMD=0`;
+game: AVX2) and stage them per target, or add a CMake option to skip `-mavx2` and pass it from
+`hydrate_plugins.py`. Plus a `static_assert(sizeof(mochi::TransformRT) == ...)` across the boundary
+so a mismatch fails the build instead of crashing the editor.
+
+---
+
+## 8. SteamVR 2.19.7: vrcompositor crashes in the NVIDIA driver
+
+Every SteamVR start with the Quest connected through ALVR (and earlier today, 15:54, before any
+Unreal use): `vrcompositor` logs "Startup Complete", then dies. Six minidumps in `/tmp/dumps`, all
+`SIGSEGV`, `si_addr=0x6b`, `rip = libnvidia-glcore.so.580.196.07 + 0xd27374` (parsed with a small
+minidump reader: module list + exception context). Started with today's SteamVR update; ALVR worked
+before. ALVR#3230 is the same class (NVIDIA null deref in `RenderDistort`) on 590+ with a different
+faulting instruction (its signal-handler workaround matches `r15 == 0`, ours has r15 != 0).
+
+Update 22:40: SteamVR `previous` (build 25998080) crashes identically (dump 22:03:25, same offset), so
+SteamVR's version is not the cause. dpkg.log: unattended upgrade **today 11:53**, NVIDIA
+580.178.04 -> 580.196.07 (all driver packages); first crash 15:54, after the reboot that loaded it.
+ALVR + SteamVR worked before on 580.178.04. 580.178.04 is no longer in the apt repos; available:
+570.211.01-open, 590/595 (crash per ALVR#3230), 620-open (recommended). Downgrade test (23:00): **crashes identically on 580.178.04** (`libnvidia-glcore.so.580.178.04+0xd27104`,
+si_addr 0x6b, dump 22:54:17), so the driver update was NOT the trigger (wrong inference: the "it
+worked before" baseline was ALVR + Godot months ago, not this morning). Remaining suspects: ALVR's
+Vulkan layer in vrcompositor (test: Steam Link instead of ALVR) and ICD selection (test:
+`VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/nvidia_icd.json` SteamVR launch option, from ALVR's wiki).
+Driver is held at 580.178.04; revert with apt-mark unhold + apt upgrade if it doesn't matter.
+
+**Resolution (23:35).** Root cause: SteamVR's `bin/linux64/vrcompositor` was a symlink to ALVR
+20.13's `libexec/alvr/vrcompositor-wrapper` (real binary renamed `vrcompositor.real`), so every
+test above ran through ALVR's Vulkan layer, including the "no ALVR" null-HMD test. The NVIDIA
+driver was never the cause. Fix: `mv vrcompositor.real vrcompositor`, then ALVR nightly dev14 (PC
+`~/Desktop/alvr_nightly_dev14`, Quest app `alvr.client.dev` 21.0.0-dev14) which uses
+`IVRDriverDirectModeComponent_009` and ships no wrapper. Not every nightly has PR 3398 (dev17 of
+2026-12-13 still ships the wrapper). Also needed: clear `driver_alvr_server.blocked_by_safe_mode`
+in `steamvr.vrsettings`, and the SteamVR launch option `.../SteamVR/bin/vrmonitor.sh %command%`.
+Remaining: dev14's placeholder frame pacing logs `WaitForAcquire timed out`, and the compositor
+aborted once (watchdog) after an OpenXR app disconnected. Backups: `/data/steamvr.vrsettings.bak-*`,
+`/data/openvrpaths.vrpath.bak-*`. NVIDIA driver still held at 580.178.04 (harmless; unhold to
+resume updates).
