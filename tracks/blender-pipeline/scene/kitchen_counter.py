@@ -19,6 +19,9 @@ import sys
 import bpy
 import mathutils
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import realism  # noqa: E402
+
 argv = sys.argv[sys.argv.index("--") + 1 :]
 ARM, OUT = argv[0], argv[1]
 SAMPLES = int(argv[2]) if len(argv) > 2 else 256
@@ -242,13 +245,17 @@ for g in arm["geoms"]:
     ob.rotation_quaternion = g["quat_wxyz"]
     ob.data.materials.append(motor_m if "sts3215" in g["file"] else arm_m)
     COL.objects.link(ob)
+rig_m = plain("rig_black", (0.03, 0.03, 0.03), 0.5)
+for b in arm.get("boxes", []):
+    p_, h_ = b["pos"], b["half"]
+    box(b["name"], [a - c for a, c in zip(p_, h_)], [a + c for a, c in zip(p_, h_)], rig_m)
 placed.append((0.0, 0.0, 0.13))  # arm base clearance
+placed.append((0.0, 0.1145, 0.03))  # camera column
 
 # ---------------- clutter, arranged like a used counter ----------------
-board = box("cutting_board", (0.05, 0.42, 0.0), (0.38, 0.70, 0.018), "oak_veneer_01", uv=0.5)
-board.rotation_euler.z = math.radians(-8)
-placed.append((0.215, 0.56, 0.2))
-put("ph", "croissant", 0.20, 0.52, z=0.018, check=False)
+board = put("ph", "wooden_cutting_board", 0.215, 0.56, yaw=math.radians(-8))
+board_top = bbox([o for o in board.children_recursive if o.type == "MESH"])[1].z
+put("ph", "croissant", 0.20, 0.53, z=board_top, check=False)
 put("ph", "carrot_cake", 0.26, 0.98)
 bowl = put("ph", "wooden_bowl_01", 0.33, -0.55)
 for dx, dy in [(-0.04, 0.02), (0.045, 0.01), (0.0, -0.05)]:
@@ -265,6 +272,14 @@ for k, (x, y) in enumerate(
 ):
     put("ph", "tea_set_01", x, y, pick=k)  # single pieces of the set, kept by the wall
 put("ph", "brass_pan_01", 0.12, -1.0, yaw=math.radians(160))
+put("ph", "vintage_electric_kettle", 0.42, 0.72)
+put("ph", "all_purpose_cleaner", 0.12, 1.12)
+put("ph", "pot_enamel_01", 0.25, -1.75, z=-0.01, check=False)  # on the stove
+put("ph", "yellow_onion", 0.42, -0.75)
+put("ph", "yellow_onion", 0.47, -0.69)
+towel_xy = (0.05, -0.55)
+placed.append((*towel_xy, 0.085))
+put("ph", "wooden_spoon", 0.03, -0.33, yaw=math.radians(80))
 # supermarket products from R2S2R near the robot's workspace (the task-relevant clutter)
 for name, x, y in [
     ("obj_000003", 0.22, -0.20),
@@ -276,9 +291,53 @@ for name, x, y in [
     ("obj_000017", 0.42, -0.85),
     ("obj_000112", 0.03, 0.92),
     ("obj_000126", 0.05, 0.30),
-    ("obj_000287", 0.43, 0.75),
+    ("obj_000287", 0.13, 0.80),
 ]:
     put("r2", name, x + rng.uniform(-0.02, 0.02), y + rng.uniform(-0.02, 0.02))
+extra = json.load(open("/data/datasets/r2s2r/kitchen_selection.json"))["objects"]
+for name, (x, y) in zip(extra, [(0.30, -0.10), (0.36, 0.10), (0.15, 0.13), (0.25, 0.35)]):
+    put("r2", name, x, y)
+
+# ---------------- real-world imperfections ----------------
+SKIP = ("water", "paper", "crumb", "cable", "dots")
+for m in list(bpy.data.materials):
+    if any(k in m.name for k in SKIP):
+        continue
+    if m.name == "quartz":
+        realism.add_wear(m, grime=0.35, smudge=0.18)
+    elif m.name in ("so101_pla", "sts3215"):
+        realism.add_wear(m, grime=0.35, smudge=0.10, scale=0.5)
+    else:
+        realism.add_wear(m, grime=0.5, smudge=0.10)
+realism.worktop_dirt(bpy.data.materials["quartz"])
+realism.crumbs((0.20, 0.53), 0.13, 160, seed=1)
+realism.crumbs((0.10, 0.36), 0.07, 50, seed=2)
+realism.crumbs((0.44, -0.30), 0.05, 90, seed=3, rgb=(0.92, 0.91, 0.88), size=(0.0003, 0.0008))
+realism.spill((0.17, -0.47), 0.045, seed=4)
+realism.towel((*towel_xy, 0), math.radians(12), ph_material("fabric_pattern_07"))
+realism.receipt((-0.02, 0.62), math.radians(30))
+motors = [g["pos"] for g in arm["geoms"] if "sts3215" in g["file"]]
+wrist = next((c["pos"] for c in arm.get("cameras", []) if c["name"] == "wrist_cam"), motors[-1])
+path = [wrist] + [(x, y + 0.028, z + 0.01) for x, y, z in motors[::-1][1:]]
+path += [(-0.06, 0.03, 0.015), (-0.09, 0.07, 0.002), (-0.118, 0.09, -0.01), (-0.13, 0.10, -0.40)]
+realism.cable(path, name="usb_wrist")
+realism.cable(
+    [
+        (0.0, 0.133, 0.49),
+        (0.0, 0.134, 0.25),
+        (0.0, 0.134, 0.02),
+        (-0.03, 0.17, 0.002),
+        (-0.10, 0.25, 0.002),
+        (-0.124, 0.27, -0.03),
+        (-0.13, 0.28, -0.40),
+    ],
+    name="usb_overview",
+)
+realism.cable(
+    [(-0.045, -0.02, 0.004), (-0.09, -0.07, 0.003), (-0.12, -0.10, -0.02), (-0.13, -0.11, -0.40)],
+    radius=0.0028,
+    name="power",
+)
 
 # ---------------- light: sky + sun through the window, warm ceiling lamp ----------------
 w = bpy.data.worlds.new("outside")
@@ -328,10 +387,21 @@ def camera(name, loc, target, lens, dof=None):
     return cam
 
 
+MARGIN = 1.4  # robot renders are pinhole with a border; sensor.py applies the calibrated distortion
 views = {
-    "ego": camera("ego", (-0.62, -0.42, 0.72), (0.30, 0.05, -0.02), 24, dof=1.05),
-    "robot_overview": camera("robot_overview", (0.05, -0.70, 0.45), (0.25, 0.05, 0.0), 22),
+    "ego": (camera("ego", (-0.62, -0.42, 0.72), (0.30, 0.05, -0.02), 24, dof=1.05), (1280, 720))
 }
+for c in arm.get("cameras", []):
+    cam = bpy.data.objects.new(c["name"], bpy.data.cameras.new(c["name"]))
+    COL.objects.link(cam)
+    cam.location = c["pos"]
+    cam.rotation_mode = "QUATERNION"
+    cam.rotation_quaternion = c["quat_wxyz"]
+    cam.data.sensor_fit = "VERTICAL"
+    f_px = 240 / math.tan(math.radians(c["fovy_deg"]) / 2)
+    cam.data.angle_y = 2 * math.atan(240 * MARGIN / f_px)
+    cam.data.clip_start = 0.005
+    views[c["name"]] = (cam, (round(640 * MARGIN), round(480 * MARGIN)))
 
 sc.render.engine = "CYCLES"
 prefs = bpy.context.preferences.addons["cycles"].preferences
@@ -343,11 +413,11 @@ sc.cycles.device = "GPU"
 sc.cycles.samples = SAMPLES
 sc.cycles.use_denoising = True
 sc.cycles.max_bounces = 8
-sc.render.resolution_x, sc.render.resolution_y = 1280, 720
 sc.view_settings.view_transform = "AgX"
 sc.view_settings.look = "AgX - Medium High Contrast"
-for name, cam in views.items():
+for name, (cam, res) in views.items():
     sc.camera = cam
+    sc.render.resolution_x, sc.render.resolution_y = res
     sc.render.filepath = os.path.join(OUT, f"kitchen_{name}.png")
     bpy.ops.render.render(write_still=True)
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, "kitchen.blend"))
