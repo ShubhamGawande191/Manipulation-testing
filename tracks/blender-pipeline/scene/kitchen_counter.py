@@ -1,0 +1,354 @@
+"""One realistic kitchen counter with the SO-101, for the clutter/lighting study.
+
+blender -b --factory-startup -P kitchen_counter.py -- <arm.json> <out_dir> [samples]
+
+Layout is hand-authored the way a real counter is used (bottles and cans along the backsplash,
+fruit bowl, food on a board, products in groups), not uniformly random. Closed room so light
+comes from a window (sun + sky) and a warm ceiling lamp, like a home. Two cameras: an egocentric
+phone-height view (as a person sees the counter) and the robot's overview camera.
+Units: metres; the counter top is z = 0 and the arm base sits at the origin, reaching along +x.
+"""
+
+import glob
+import json
+import math
+import os
+import random
+import sys
+
+import bpy
+import mathutils
+
+argv = sys.argv[sys.argv.index("--") + 1 :]
+ARM, OUT = argv[0], argv[1]
+SAMPLES = int(argv[2]) if len(argv) > 2 else 256
+PH = "/data/assets/polyhaven"
+R2 = "/data/datasets/r2s2r/objects"
+rng = random.Random(0)
+os.makedirs(OUT, exist_ok=True)
+bpy.ops.wm.read_factory_settings(use_empty=True)
+sc = bpy.context.scene
+COL = sc.collection
+
+# geometry of the kitchen (metres)
+FRONT, BACK = -0.12, 0.55  # counter front edge and back wall (x)
+Y0, Y1 = -1.15, 1.25  # counter extent (y)
+FLOOR, CEIL = -0.90, 1.50
+WIN_Y, WIN_Z = (0.35, 1.05), (0.18, 0.95)  # window opening in the back wall
+
+
+def kelvin_rgb(k):
+    t = k / 100.0
+    r = 255 if t <= 66 else 329.698727446 * (t - 60) ** -0.1332047592
+    if t <= 66:
+        g = 99.4708025861 * math.log(t) - 161.1195681661
+    else:
+        g = 288.1221695283 * (t - 60) ** -0.0755148492
+    b = 255 if t >= 66 else (0 if t <= 19 else 138.5177312231 * math.log(t - 10) - 305.0447927307)
+    return tuple(max(0, min(255, c)) / 255 for c in (r, g, b))
+
+
+_mats = {}
+
+
+def ph_material(name):
+    if name not in _mats:
+        path = glob.glob(f"{PH}/textures/{name}/*.blend")[0]
+        with bpy.data.libraries.load(path, link=False) as (src, dst):
+            dst.materials = list(src.materials)
+        _mats[name] = dst.materials[0]
+    return _mats[name]
+
+
+def box(name, lo, hi, mat, uv=1.0):
+    """Axis-aligned box from corner lo to corner hi, cube-projected UVs at `uv` metres/repeat."""
+    c = [(a + b) / 2 for a, b in zip(lo, hi)]
+    s = [b - a for a, b in zip(lo, hi)]
+    bpy.ops.mesh.primitive_cube_add(size=1, location=c)
+    ob = bpy.context.object
+    ob.name = name
+    ob.scale = s
+    bpy.ops.object.transform_apply(scale=True)
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.cube_project(cube_size=uv)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    if isinstance(mat, str):
+        mat = ph_material(mat)
+    ob.data.materials.append(mat)
+    return ob
+
+
+def plain(name, rgb, rough=0.5, metal=0.0):
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    b = m.node_tree.nodes["Principled BSDF"]
+    b.inputs["Base Color"].default_value = (*rgb, 1)
+    b.inputs["Roughness"].default_value = rough
+    b.inputs["Metallic"].default_value = metal
+    return m
+
+
+def bbox(objs):
+    pts = [
+        o.matrix_world @ mathutils.Vector(c) for o in objs if o.type == "MESH" for c in o.bound_box
+    ]
+    lo = mathutils.Vector([min(p[i] for p in pts) for i in range(3)])
+    hi = mathutils.Vector([max(p[i] for p in pts) for i in range(3)])
+    return lo, hi
+
+
+def load_asset(kind, name, pick=None):
+    """Import an asset; `pick` keeps only the pick-th top-level object (variant sets)."""
+    before = set(bpy.data.objects)
+    if kind == "r2":
+        bpy.ops.wm.usd_import(filepath=f"{R2}/{name}/model.usdc")
+    else:
+        path = glob.glob(f"{PH}/models/{name}/*.blend")[0]
+        with bpy.data.libraries.load(path, link=False) as (src, dst):
+            dst.objects = list(src.objects)
+        for o in dst.objects:
+            COL.objects.link(o)
+    new = [o for o in bpy.data.objects if o not in before]
+    if pick is not None:
+        tops = sorted((o for o in new if o.parent is None), key=lambda o: o.name)
+        keep = tops[pick % len(tops)]
+        for o in new:
+            t = o
+            while t.parent is not None:
+                t = t.parent
+            if t is not keep:
+                bpy.data.objects.remove(o)
+        new = [o for o in bpy.data.objects if o not in before]
+    root = bpy.data.objects.new(f"{kind}_{name}", None)
+    COL.objects.link(root)
+    for o in new:
+        if o.parent is None:
+            o.parent = root
+    return root, [o for o in new if o.type == "MESH"]
+
+
+placed = []  # (x, y, radius) footprints already on the counter
+
+
+def put(kind, name, x, y, yaw=None, z=0.0, check=True, pick=None):
+    """Place an asset with its footprint centred at (x, y), resting on height z."""
+    root, meshes = load_asset(kind, name, pick)
+    bpy.context.view_layer.update()
+    lo, hi = bbox(meshes)  # footprint measured unrotated
+    r = 0.5 * min(hi.x - lo.x, hi.y - lo.y) + 0.004  # inscribed circle: tight like a real counter
+    root.rotation_euler.z = rng.uniform(0, 2 * math.pi) if yaw is None else yaw
+    bpy.context.view_layer.update()
+    lo, hi = bbox(meshes)
+    if check and any(math.hypot(x - px, y - py) < r + pr for px, py, pr in placed):
+        hits = [
+            (round(px, 2), round(py, 2), round(pr, 3))
+            for px, py, pr in placed
+            if math.hypot(x - px, y - py) < r + pr
+        ]
+        print("REJECT", name, round(x, 2), round(y, 2), "r", round(r, 3), "hits", hits)
+        for o in meshes + [root]:
+            bpy.data.objects.remove(o)
+        return None
+    c = (lo + hi) / 2
+    root.location += mathutils.Vector((x - c.x, y - c.y, z - lo.z))
+    if check:
+        placed.append((x, y, r))
+    return root
+
+
+# ---------------- room ----------------
+box("floor", (-2.0, -2.6, FLOOR - 0.02), (BACK, 2.6, FLOOR), "large_floor_tiles_02", uv=1.2)
+box(
+    "ceiling",
+    (-2.0, -2.6, CEIL),
+    (BACK, 2.6, CEIL + 0.02),
+    plain("ceiling", (0.85, 0.84, 0.82), 0.9),
+)
+wall_m = plain("wall_paint", (0.78, 0.76, 0.71), 0.85)
+box("wall_front", (-2.02, -2.6, FLOOR), (-2.0, 2.6, CEIL), wall_m)
+box("wall_left", (-2.0, 2.6, FLOOR), (BACK, 2.62, CEIL), wall_m)
+box("wall_right", (-2.0, -2.62, FLOOR), (BACK, -2.6, CEIL), wall_m)
+# back wall with a window hole: four pieces around the opening
+T = 0.12
+box("wall_back_below", (BACK, -2.6, FLOOR), (BACK + T, 2.6, WIN_Z[0]), wall_m)
+box("wall_back_above", (BACK, -2.6, WIN_Z[1]), (BACK + T, 2.6, CEIL), wall_m)
+box("wall_back_l", (BACK, -2.6, WIN_Z[0]), (BACK + T, WIN_Y[0], WIN_Z[1]), wall_m)
+box("wall_back_r", (BACK, WIN_Y[1], WIN_Z[0]), (BACK + T, 2.6, WIN_Z[1]), wall_m)
+frame_m = plain("window_frame", (0.92, 0.92, 0.9), 0.4)
+for nm, lo, hi in [
+    (
+        "sill",
+        (BACK - 0.03, WIN_Y[0] - 0.03, WIN_Z[0] - 0.02),
+        (BACK + T, WIN_Y[1] + 0.03, WIN_Z[0]),
+    ),
+    ("head", (BACK, WIN_Y[0], WIN_Z[1] - 0.04), (BACK + 0.05, WIN_Y[1], WIN_Z[1])),
+    ("jamb_l", (BACK, WIN_Y[0], WIN_Z[0]), (BACK + 0.05, WIN_Y[0] + 0.04, WIN_Z[1])),
+    ("jamb_r", (BACK, WIN_Y[1] - 0.04, WIN_Z[0]), (BACK + 0.05, WIN_Y[1], WIN_Z[1])),
+    (
+        "mullion",
+        (BACK, sum(WIN_Y) / 2 - 0.02, WIN_Z[0]),
+        (BACK + 0.05, sum(WIN_Y) / 2 + 0.02, WIN_Z[1]),
+    ),
+]:
+    box(nm, lo, hi, frame_m)
+# tiled backsplash beside the window and wall cabinets away from it
+box("splash_r", (BACK - 0.008, Y0, 0.0), (BACK, WIN_Y[0], 0.55), "floor_tiles_02", uv=0.35)
+box("splash_l", (BACK - 0.008, WIN_Y[1], 0.0), (BACK, Y1, 0.55), "floor_tiles_02", uv=0.35)
+box(
+    "splash_sill",
+    (BACK - 0.008, WIN_Y[0], 0.0),
+    (BACK, WIN_Y[1], WIN_Z[0] - 0.02),
+    "floor_tiles_02",
+    uv=0.35,
+)
+box(
+    "upper_cab",
+    (BACK - 0.34, Y0, 0.62),
+    (BACK, WIN_Y[0] - 0.08, 1.30),
+    "wood_cabinet_worn_long",
+    uv=0.8,
+)
+
+# ---------------- counter + base cabinets + stove ----------------
+box(
+    "cabinets", (FRONT + 0.03, Y0, FLOOR + 0.1), (BACK, Y1, -0.04), "wood_cabinet_worn_long", uv=0.8
+)
+box(
+    "kick",
+    (FRONT + 0.08, Y0, FLOOR),
+    (BACK, Y1, FLOOR + 0.1),
+    plain("kick", (0.08, 0.08, 0.08), 0.6),
+)
+box("worktop", (FRONT, Y0, -0.04), (BACK, Y1, 0.0), plain("quartz", (0.80, 0.79, 0.76), 0.28))
+stove, _ = load_asset("ph", "electric_stove")
+bpy.context.view_layer.update()
+lo, hi = bbox([o for o in bpy.data.objects if o.type == "MESH" and o.parent == stove] or _)
+stove.location += mathutils.Vector((BACK - hi.x - 0.01, Y0 - hi.y - 0.01, FLOOR - lo.z))
+
+# ---------------- robot (posed meshes from the MuJoCo twin) ----------------
+arm = json.load(open(ARM))
+arm_m = plain("so101_pla", (0.86, 0.85, 0.82), 0.42)
+motor_m = plain("sts3215", (0.015, 0.015, 0.015), 0.35)
+for g in arm["geoms"]:
+    me = bpy.data.meshes.new(g["name"])
+    me.from_pydata([tuple(v) for v in g["verts"]], [], [tuple(f) for f in g["faces"]])
+    me.update()
+    for p in me.polygons:
+        p.use_smooth = True
+    ob = bpy.data.objects.new(g["name"], me)
+    ob.location = g["pos"]
+    ob.rotation_mode = "QUATERNION"
+    ob.rotation_quaternion = g["quat_wxyz"]
+    ob.data.materials.append(motor_m if "sts3215" in g["file"] else arm_m)
+    COL.objects.link(ob)
+placed.append((0.0, 0.0, 0.13))  # arm base clearance
+
+# ---------------- clutter, arranged like a used counter ----------------
+board = box("cutting_board", (0.05, 0.42, 0.0), (0.38, 0.70, 0.018), "oak_veneer_01", uv=0.5)
+board.rotation_euler.z = math.radians(-8)
+placed.append((0.215, 0.56, 0.2))
+put("ph", "croissant", 0.20, 0.52, z=0.018, check=False)
+put("ph", "carrot_cake", 0.26, 0.98)
+bowl = put("ph", "wooden_bowl_01", 0.33, -0.55)
+for dx, dy in [(-0.04, 0.02), (0.045, 0.01), (0.0, -0.05)]:
+    put("ph", "lemon", 0.33 + dx, -0.55 + dy, z=0.012, check=False)
+# along the backsplash: bottles, cans, jug, tea set, utensil vase
+for i, y in enumerate([-1.02, -0.92, -0.83]):
+    put("ph", "wine_bottles_01", BACK - 0.07, y, yaw=0.3 * i, pick=i)
+for i, y in enumerate([-0.36, -0.29, -0.22]):
+    put("ph", "russian_food_cans_01", BACK - 0.05, y, pick=i)
+put("ph", "russian_food_cans_01", BACK - 0.05, -0.29, z=0.085, check=False, pick=1)  # stacked
+put("ph", "jug_01", BACK - 0.13, 1.14, yaw=math.radians(200))
+for k, (x, y) in enumerate(
+    [(BACK - 0.14, 0.02), (BACK - 0.09, 0.17), (BACK - 0.20, 0.17), (BACK - 0.10, 0.27)]
+):
+    put("ph", "tea_set_01", x, y, pick=k)  # single pieces of the set, kept by the wall
+put("ph", "brass_pan_01", 0.12, -1.0, yaw=math.radians(160))
+# supermarket products from R2S2R near the robot's workspace (the task-relevant clutter)
+for name, x, y in [
+    ("obj_000003", 0.22, -0.20),
+    ("obj_000008", 0.14, -0.30),
+    ("obj_000009", 0.30, -0.40),
+    ("obj_000010", 0.16, 0.20),
+    ("obj_000011", 0.40, 0.33),
+    ("obj_000012", 0.10, -0.75),
+    ("obj_000017", 0.42, -0.85),
+    ("obj_000112", 0.03, 0.92),
+    ("obj_000126", 0.05, 0.30),
+    ("obj_000287", 0.43, 0.75),
+]:
+    put("r2", name, x + rng.uniform(-0.02, 0.02), y + rng.uniform(-0.02, 0.02))
+
+# ---------------- light: sky + sun through the window, warm ceiling lamp ----------------
+w = bpy.data.worlds.new("outside")
+sc.world = w
+w.use_nodes = True
+env = w.node_tree.nodes.new("ShaderNodeTexEnvironment")
+env.image = bpy.data.images.load(glob.glob(f"{PH}/hdri/veranda/*.hdr")[0])
+w.node_tree.links.new(env.outputs["Color"], w.node_tree.nodes["Background"].inputs["Color"])
+w.node_tree.nodes["Background"].inputs["Strength"].default_value = 1.6
+sun = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN"))
+sun.data.energy = 7.0
+sun.data.angle = math.radians(1.5)
+sun.data.color = kelvin_rgb(5200)
+sun.rotation_euler = (
+    mathutils.Vector((-0.55, -0.25, -0.62)).to_track_quat("-Z", "Y").to_euler()
+)  # in through the window
+COL.objects.link(sun)
+portal = bpy.data.objects.new("portal", bpy.data.lights.new("portal", "AREA"))
+portal.data.shape = "RECTANGLE"
+portal.data.size, portal.data.size_y = WIN_Y[1] - WIN_Y[0], WIN_Z[1] - WIN_Z[0]
+portal.data.cycles.is_portal = True
+portal.location = (BACK + T + 0.01, sum(WIN_Y) / 2, sum(WIN_Z) / 2)
+portal.rotation_euler = (0, math.radians(-90), 0)
+COL.objects.link(portal)
+lamp = bpy.data.objects.new("ceiling_lamp", bpy.data.lights.new("ceiling_lamp", "AREA"))
+lamp.data.shape = "DISK"
+lamp.data.size = 0.35
+lamp.data.energy = 60
+lamp.data.color = kelvin_rgb(3000)
+lamp.location = (-0.4, 0.1, CEIL - 0.02)
+COL.objects.link(lamp)
+
+
+# ---------------- cameras ----------------
+def camera(name, loc, target, lens, dof=None):
+    cam = bpy.data.objects.new(name, bpy.data.cameras.new(name))
+    COL.objects.link(cam)
+    cam.location = loc
+    cam.rotation_euler = (
+        (mathutils.Vector(target) - mathutils.Vector(loc)).to_track_quat("-Z", "Y").to_euler()
+    )
+    cam.data.lens = lens
+    if dof:
+        cam.data.dof.use_dof = True
+        cam.data.dof.focus_distance = dof
+        cam.data.dof.aperture_fstop = 2.8
+    return cam
+
+
+views = {
+    "ego": camera("ego", (-0.62, -0.42, 0.72), (0.30, 0.05, -0.02), 24, dof=1.05),
+    "robot_overview": camera("robot_overview", (0.05, -0.70, 0.45), (0.25, 0.05, 0.0), 22),
+}
+
+sc.render.engine = "CYCLES"
+prefs = bpy.context.preferences.addons["cycles"].preferences
+prefs.compute_device_type = "OPTIX"
+prefs.get_devices()
+for dv in prefs.devices:
+    dv.use = dv.type == "OPTIX"
+sc.cycles.device = "GPU"
+sc.cycles.samples = SAMPLES
+sc.cycles.use_denoising = True
+sc.cycles.max_bounces = 8
+sc.render.resolution_x, sc.render.resolution_y = 1280, 720
+sc.view_settings.view_transform = "AgX"
+sc.view_settings.look = "AgX - Medium High Contrast"
+for name, cam in views.items():
+    sc.camera = cam
+    sc.render.filepath = os.path.join(OUT, f"kitchen_{name}.png")
+    bpy.ops.render.render(write_still=True)
+bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, "kitchen.blend"))
+print("KITCHEN done", len(placed), "footprints")

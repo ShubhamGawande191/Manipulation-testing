@@ -11,3 +11,11 @@ First result (3 scenes, `contact_3scenes_4looks.png`; columns neutral, warm_left
 strong_light): warm/cool presets change the image by 1.6-2.3 grey levels on average, the strong
 one-sided light by 8-11. The preset gains here are our approximation of R2S2R's, not their values.
 Objects are placed by bounding box, not settled by physics yet; one render is ~10 s on the RTX 3060.
+
+## Kitchen counter v1 (`kitchen_counter.py`)
+One hand-authored counter: closed room, window with sun and sky, tiled backsplash, cabinets, a
+stove, and about 25 real-scale props (Poly Haven + R2S2R) grouped the way a counter is used.
+Two views: egocentric phone height (`kitchen_v1_ego.jpg`) and robot overview. 256 spp, about
+1 min per view on the RTX 3060. No API cost: the layout is written by hand, not by an agent.
+Limits: few kitchen props in our asset set (no mugs, jars, kettle, dish rack), the layout is not
+from a real home yet, and objects rest on bounding boxes, not settled by physics.
