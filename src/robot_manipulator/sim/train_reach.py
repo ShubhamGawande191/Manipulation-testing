@@ -32,7 +32,8 @@ def _linear(start: float):
 
 # Rollout = n_steps * n_envs (12 288 at 12 envs) split into minibatches of 2 048 -> 60 gradient
 # steps per update. The original plan had batch_size (4 096) > rollout (3 072), i.e. a single
-# full-batch step per epoch, which stalled learning (tracks/harness-sim2real/harness-sim2real.md B1).
+# full-batch step per epoch, which stalled learning
+# (tracks/harness-sim2real/harness-sim2real.md B1).
 PPO_KWARGS: dict[str, Any] = dict(
     n_steps=1024,
     batch_size=2048,

@@ -50,11 +50,13 @@ def main(
     cam_parts: list[str] = []
     if workspace_cam >= 0:
         cam_parts.append(
-            f"workspace: {{type: opencv, index_or_path: {workspace_cam}, width: 1920, height: 1080, fps: 30}}"
+            f"workspace: {{type: opencv, index_or_path: {workspace_cam}, "
+            "width: 1920, height: 1080, fps: 30}"
         )
     if wrist_cam >= 0:
         cam_parts.append(
-            f"wrist: {{type: opencv, index_or_path: {wrist_cam}, width: 1920, height: 1080, fps: 30}}"
+            f"wrist: {{type: opencv, index_or_path: {wrist_cam}, "
+            "width: 1920, height: 1080, fps: 30}"
         )
 
     cmd = [

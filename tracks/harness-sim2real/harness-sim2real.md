@@ -6,8 +6,8 @@ Software only — no hardware was connected or torqued (plan hard rule 1). Hardw
 ## Environment notes
 
 - **`ruff check .` baseline is not clean on `minilab-phase0`.** 13 errors exist in files this work does not touch
-  (`scripts/launch_bridge.py`, `scripts/teleoperate.py`, `tasks/calculate_world_coords.py`,
-  `tasks/calibrate_follower.py`, `tasks/calibrate_intrinsics.py`). They were left alone. The gate used for every ticket is
+  (`scripts/launch_bridge.py`, `scripts/teleoperate.py` and three July task scripts removed in the
+  2026-12-15 prune). They were left alone. The gate used for every ticket is
   **zero new ruff findings**, with the total held at 13.
 - **`openclaw` removed (T13).** The T0 wheel pin is gone together with the dependency, `scripts/pick_and_place.py`,
   `skills/so101.md` and the CMDOP agent on the machine (security cleanup, 2026-10-10).

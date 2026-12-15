@@ -56,8 +56,6 @@ async def main():
 
     # Patch: TransportManager._route_message is sync but WS handler awaits it.
     # Make it async so `await self.message_handler(msg, identity)` works properly.
-    original_route = bridge.transport_manager._route_message
-
     async def _async_route(message, identity):
         if bridge.transport_manager._message_handler:
             return await bridge.transport_manager._message_handler(message, identity)

@@ -1,16 +1,11 @@
-# Cluttered tabletop scenes (draft)
+# Realistic kitchen scenes for the SO-101, seen from the robot's cameras
 
-1. `uv run python dump_arm.py src/robot_manipulator/sim/assets/so101/scene.xml arm.json`: posed
-   SO-101 visual meshes from the MuJoCo twin, so the render matches the sim.
-2. `blender -b --factory-startup -P build_scene.py -- arm.json <out> <seed> <n_clutter>`: Poly Haven
-   table material and interior HDRI, R2S2R + Poly Haven objects at real scale (oversized assets
-   are skipped, never rescaled), non-overlapping footprints in the reach band, four lighting looks.
-3. `python -I lookcheck.py <out> <seed>`: how much each look changes the image versus neutral.
-
-First result (3 scenes, `contact_3scenes_4looks.png`; columns neutral, warm_left, cool_right,
-strong_light): warm/cool presets change the image by 1.6-2.3 grey levels on average, the strong
-one-sided light by 8-11. The preset gains here are our approximation of R2S2R's, not their values.
-Objects are placed by bounding box, not settled by physics yet; one render is ~10 s on the RTX 3060.
+`uv run python dump_arm.py src/robot_manipulator/sim/assets/so101/scene_bench.xml arm.json` exports
+the posed arm, rig boxes and both robot cameras from the MuJoCo twin; `kitchen_counter.py` builds
+the scene around it (see the sections below). The first draft, a random tabletop generator with
+four lighting looks (`build_scene.py`, `lookcheck.py`), was removed in the 2026-12-15 prune: too
+few objects, too close to the robot, and its warm/cool looks changed the image by only 1.6 to 2.3
+grey levels (strong side light: 8 to 11). It is in git history before that commit.
 
 ## Status (2026-12-15) and task board
 Tasks are tracked on the GitHub project board
