@@ -134,3 +134,31 @@ def test_scripted_press_on_the_twin_plays_only_the_target(cfg, note):
     r = run_press(cfg, note)
     assert r.planned and r.success and r.clean, r.notes_on
     assert r.notes_on == [note] and 1 <= r.velocity <= 127
+
+
+@pytest.mark.parametrize("fraction", [0.0, 0.5, 0.85, 1.0])
+def test_key_surface_and_static_equilibrium(model, cfg, fraction):
+    from robot_manipulator.sim.minilab_force import static_load
+
+    data = mujoco.MjData(model)
+    for key in ml.keys(cfg):
+        drop, force = static_load(model, data, cfg, key, fraction)
+        point = ml.key_press_point(cfg, key, fraction)
+        geom = data.geom(key.joint)
+        local = geom.xmat.reshape(3, 3).T @ (point - geom.xpos)
+        size = model.geom(key.joint).size
+        assert np.all(np.abs(local[:2]) < size[:2])
+        assert local[2] == pytest.approx(size[2], abs=1e-7)
+        assert drop >= 0 and force > 0
+        if 0 < fraction < 1:
+            mujoco.mj_applyFT(
+                model,
+                data,
+                np.array([0.0, 0.0, -force]),
+                np.zeros(3),
+                point,
+                model.body(key.joint).id,
+                data.qfrc_applied,
+            )
+            mujoco.mj_forward(model, data)
+            assert data.joint(key.joint).qacc[0] == pytest.approx(0, abs=1e-6)

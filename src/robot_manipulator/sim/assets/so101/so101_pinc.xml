@@ -83,6 +83,16 @@
     <material name="moving_jaw_so101_v1_material" rgba="0.12 0.2 0.38 1"/>
     <!-- PincOpen gripper (CNURobotics/pinc_open_driver simple meshes, mm). -->
     <mesh name="pinc_palm" file="gripper_hand_w_motor_simple.stl" scale="0.001 0.001 0.001"/>
+    <!-- The user's printed U20 camera mount ("Camera pincopen u20cam.stl"), baked into the pinc_base
+         frame: U-channel around the gripper motor, ladder strut, tray holding the camera board.
+         Placed by putting the tray at the calibrated wrist camera (config/extrinsics/wrist_mount.yaml)
+         and then fitting the channel to the motor (moved the camera 14 mm / 15 deg from the
+         calibration; TODO: check against the real part). Collision: three convex hulls (tray, strut,
+         channel) cut from the same mesh, replacing boxes estimated from photos. -->
+    <mesh name="pinc_camera_mount" file="pinc_camera_mount_u20.stl" scale="0.001 0.001 0.001"/>
+    <mesh name="pinc_camera_mount_tray" file="pinc_camera_mount_u20_tray.stl" scale="0.001 0.001 0.001"/>
+    <mesh name="pinc_camera_mount_strut" file="pinc_camera_mount_u20_strut.stl" scale="0.001 0.001 0.001"/>
+    <mesh name="pinc_camera_mount_wrap" file="pinc_camera_mount_u20_wrap.stl" scale="0.001 0.001 0.001"/>
     <mesh name="pinc_right_arm" file="gripper_right_arm_simple.stl" scale="0.001 0.001 0.001"/>
     <mesh name="pinc_left_arm" file="gripper_left_arm_simple.stl" scale="0.001 0.001 0.001"/>
     <mesh name="pinc_right_finger" file="gripper_right_finger_simple.stl" scale="0.001 0.001 0.001"/>
@@ -201,15 +211,15 @@
                        Dimensions estimated from photos; TODO-measure. -->
                   <body name="camera_mount" pos="0 0 0">
                     <inertial pos="-0.015 0 0.08" mass="0.03" diaginertia="2.5e-05 2.0e-05 1.0e-05"/>
-                    <geom name="camera_foot" type="box" class="collision" group="1" pos="0.02 0 0.0485"
-                      size="0.015 0.012 0.006" material="pinc_material"/>
-                    <geom name="camera_strut" type="capsule" class="collision" group="1"
-                      fromto="0.01 0 0.055 -0.035 0 0.095" size="0.005" material="pinc_material"/>
-                    <geom name="camera_box" type="box" class="collision" group="1" pos="-0.04 0 0.115"
-                      size="0.0025 0.015 0.025" material="pinc_material"/>
-                    <geom name="camera_lens" type="cylinder" class="collision" group="1" pos="-0.03 0 0.12"
-                      quat="0.7071068 0 0.7071068 0" size="0.007 0.008" material="pinc_link_material"/>
-                    <camera name="wrist_cam" mode="fixed" pos="-0.022 0 0.12" xyaxes="0 -1 0 0.5 0 0.866" fovy="61"/>
+                    <geom type="mesh" class="visual" mesh="pinc_camera_mount" material="pinc_material"/>
+                    <geom name="camera_tray" type="mesh" class="collision" mesh="pinc_camera_mount_tray"/>
+                    <geom name="camera_strut" type="mesh" class="collision" mesh="pinc_camera_mount_strut"/>
+                    <geom name="camera_wrap" type="mesh" class="collision" mesh="pinc_camera_mount_wrap"/>
+                    <!-- Measured optical frame, independent of the printed bracket mesh fit.
+                         OpenCV right/down/forward becomes MuJoCo right/up/back. -->
+                    <camera name="wrist_cam" mode="fixed" pos="0.01407 -0.00609 0.09022"
+                      xyaxes="-0.024285 -0.995128 -0.095553 0.50202 -0.094795 0.859645"
+                      fovy="47.6832709211"/>
                   </body>
                   <!-- Driven joint = servo shaft (coupler). 0 = closed, -1.833 = open (105 deg servo
                        travel, steps 3200 -> 2005). Arms/fingers follow via equality constraints. -->

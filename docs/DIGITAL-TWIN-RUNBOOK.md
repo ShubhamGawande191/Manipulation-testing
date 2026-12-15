@@ -517,6 +517,22 @@ uv run atlas query X Y Z [--down]       # look up a point (base frame, m)
 - **Planned:** scale presses for push-force ground truth (MiniLab), and atlas queries feeding the safety
   filter and target sampling.
 
+### MiniLab static key check
+
+Run `uv run minilab-sim key-force --note 60` (white) and repeat with 61 (black).
+The first location is the scripted press. The other two are 2 and 40 mm behind the
+key front edge. The 2 mm inset keeps a vertical probe on the top as the key rotates.
+The load balances spring preload, stiffness and gravity. It excludes damping,
+impact, friction at the fingertip and the hard stop reaction.
+
+For the pending manual check, tare the scale with the whole keyboard supported.
+Press slowly straight down at the marked position. Log note, offset, travel in mm
+and scale reading in grams at MIDI onset and just before bottoming out. Record
+intermediate depths too. A reading after hitting the stop includes arbitrary extra
+force. Compare at matched travel before changing spring parameters, since the current
+MIDI threshold is also an estimate. Use a second position to check the hinge location.
+
+
 ---
 
 ## Adapting to another setup (e.g. the bimanual SO-101s at work)
@@ -582,3 +598,16 @@ arms:
 | 9 Actuator fit | 🟡 open-loop OK; **closed-loop: first match** - fit^0.75 + play 0.3/1/1/0.7/0 deg + 0.088 deg quantisation: box 0/60 trips, fit 24/60 (real 0/20, 20/20); trip rate still under-predicted | `config/actuator_fit.yaml`, `config/actuator_fit_a075.yaml`; `runs/harness/twinplay/`; LAB-NOTEBOOK 2026-10-20 |
 | 10 Policy | 🟡 sim 95 % / harness 99 %; **real zero-shot 20/20 at 0.5 rad/s** (4/5 before the cap fix) | `runs/harness/20261018-123358`; telemetry `runs/telemetry/20261018-120145_harness_live.*`; cap-consistent retrain next |
 | 11 Atlas + telemetry | 🟡 prior built; survey 21/21 poses; 1702 static samples; lift load r=0.78 | `runs/atlas/`; `runs/telemetry/` |
+| 11 MiniLab key loads | Simulation only, scale readings pending | `minilab-sim key-force`, §11 |
+
+### 2026-12-17 · Web panel startup review
+
+The optical frame in the PincOpen model now uses the saved wrist mount.
+Reanalysis of the October §7b images reproduced 4.93 mm median trimmed
+in-plane error (5 targets, bootstrap 95% interval 2.18–7.34 mm).
+The distal bracket edge in three static views differed from its projection by
+7.82–9.88 px. This check cannot establish a 3D correction.
+The bench model predicted table contact during the web panel's normal
+parking motion with the measured open gripper. Folding the wrist last
+reduced the predicted overlap from 12.52 mm to 0.68 mm and was rejected.
+See local `runs/assistant/mount-check/`. No live trial took place.

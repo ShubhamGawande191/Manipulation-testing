@@ -52,6 +52,7 @@ dev = [
 ]
 
 [project.scripts]
+robot-assistant = "robot_manipulator.assistant.server:main"
 bench-check = "robot_manipulator.scripts.bench_check:app"
 calibrate = "robot_manipulator.scripts.calibrate:app"
 teleoperate = "robot_manipulator.scripts.teleoperate:app"

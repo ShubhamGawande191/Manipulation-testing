@@ -118,3 +118,32 @@ Reading:
   (depends on where the target settles), 71 to 96 % from the wrist camera (the fixed jaw). With
   the arm in this pose the wrist view barely sees the target; real episodes start from a
   different pose, so this is a property of the test pose, not of the camera.
+
+## Paired workspace labels
+
+From the repository root set KITCHEN to the absolute path of a saved kitchen.blend
+from kitchen_counter.py or the packed handoff. Use Blender 5.3.1 with OptiX.
+
+```bash
+S=tracks/blender-pipeline/scene
+D=third_party/home_check/pass
+mkdir -p "$D/cal"
+blender -b "$KITCHEN" --python-exit-code 1 -P "$S/home_preview.py" -- "$D" workspace_cam 7 8 labels
+for label in blinds lamp_residue; do
+    f=workspace_cam_7_$label
+    uv run python -I "$S/sensor.py" "$D/$f.png" config/camera_intrinsics/workspace.yaml "$D/cal/$f.png" 1.4 "$D/$f.npz"
+done
+uv run python -I "$S/check_geometry.py" "$D/cal/workspace_cam_7_blinds.png" "$D/cal/workspace_cam_7_lamp_residue.png" "$D/cal/check.png"
+```
+
+The optional labels mode casts pixel-centre rays independently for two lighting
+conditions after the slats are installed. Depth is camera-axis Z in metres, not
+Euclidean range. Object ID 0 means no hit (NaN depth). Index names[object_id]
+for the Blender object. IDs are local to the scene and may denote just one mesh
+of a multipart asset. The preview groups arm meshes by the dump_arm naming convention.
+Sensor remapping uses nearest neighbours for labels and linear sampling for RGB.
+
+This tests geometry invariance, not absolute camera accuracy. Glass and decals
+can look different from a first-hit ray. Match viewport and render visibility.
+Use a fresh output directory for each layout. Do not reuse labels after camera,
+arm, prop or occluder motion. See [robotics examples](../ROBOTICS.md).

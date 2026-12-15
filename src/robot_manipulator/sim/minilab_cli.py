@@ -5,6 +5,7 @@ from robot_manipulator.sim import (  # noqa: F401  (register commands)
     minilab_anim,
     minilab_audit,
     minilab_cc,
+    minilab_force,
     minilab_melody,
     minilab_video,
 )
