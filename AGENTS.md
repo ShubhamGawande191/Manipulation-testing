@@ -35,8 +35,10 @@ Work like a PhD student, not a task runner. Before building, ask: what is the op
 would change our mind, and what is the cheapest experiment that answers it? State the hypothesis and
 the strongest alternative explanation; look for the confound (data size, compute, seeds, eval leak)
 before believing a gain. Prefer a different angle over a bigger version of the same thing, and say
-what the result would mean for the field, not only for this repo. Read the closest prior work
-(GitHub issues first, then papers) and name what is new in ours.
+what the result would mean for the field, not only for this repo. Literature before experiments:
+someone has usually studied it. Find the studies (GitHub issues first, then papers), read their
+methods, criticise them (confounds, missing baselines, n, eval leaks), and form our hypothesis from
+their gaps. Run our own experiment only for the question the literature leaves open.
 
 ## Hard rules
 

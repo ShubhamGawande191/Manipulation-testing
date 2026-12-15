@@ -6,6 +6,8 @@ updated: 2026-12-15
 ---
 # augment-ablation - which image augmentations help a policy, which do not
 
+> Revised design after the literature (3 arms + factor probes first): `docs/LITERATURE-SIM2REAL.md` section 2.
+
 One job: measure each augmentation in `config/augment/lerobot_robot.json` and
 `src/robot_manipulator/vision/augment.py` (Gaussian noise, motion blur, patch brightness, random
 shadow, coarse dropout, gamma, colour temperature, JPEG, and the rest) by its effect on policy

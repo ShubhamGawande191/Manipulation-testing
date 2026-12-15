@@ -6,6 +6,8 @@ updated: 2026-12-15
 ---
 # blender-pipeline - photoreal re-renders of sim episodes, tuned with egocentric video
 
+> RobotDLSS (code + weights, MuJoCo re-render workflow) is the method to beat; see `docs/LITERATURE-SIM2REAL.md` section 1 for the revised hypothesis.
+
 One job: render recorded sim episodes (MuJoCo / Newton / SuperDex states, fixed actions) photoreal
 in Blender Cycles, and find out whether this narrows the visual sim-to-real gap more than plain
 image augmentation does. Second use: demo videos. Other Blender uses (asset repair, collision

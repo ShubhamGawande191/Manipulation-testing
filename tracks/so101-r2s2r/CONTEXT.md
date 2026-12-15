@@ -6,6 +6,8 @@ updated: 2026-12-15
 ---
 # so101-r2s2r - the SO-101 end-to-end real-to-sim-to-real pipeline
 
+> Hypothesis from the literature (expert + spatial DR over asset count): `docs/LITERATURE-SIM2REAL.md` section 4.
+
 One job: rebuild the InSpatio-R2S2R loop (arXiv 2612.21930, github.com/inspatio/InSpatio-R2S2R, 4a076bb)
 for one SO-101 + PincOpen workcell: real bench -> checked twin -> simulated demos in MuJoCo, Newton
 and SuperDex -> policy -> the real arm, with zero real task demos. Agentic curation

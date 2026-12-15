@@ -6,6 +6,8 @@ updated: 2026-12-15
 ---
 # world-model - action-conditioned future prediction to find policy failures without the real arm
 
+> Literature says current world models rank policies weakly (best r 0.6) and miss failure stages: `docs/LITERATURE-SIM2REAL.md` section 3. Status: likely remove unless the twin fails the failure-type test.
+
 One job: test whether a learned video world model of our bench predicts a policy's future well
 enough to (a) rank policy checkpoints and (b) generate failure cases, so fewer real trials are needed.
 
