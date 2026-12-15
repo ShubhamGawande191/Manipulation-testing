@@ -18,7 +18,9 @@ evidence page. MVP first; stretch items only when their phase begins.
   somewhere (pose error, gains, speed) to earn its place.*
 - Policies: **ACT, SmolVLA, ManiFlow, RL (MIDI reward)**, against the scripted planner + practice from
   MIDI as the incumbent. *Amended 2026-12-15 (user): Diffusion Policy and Multitask DiT dropped
-  (ManiFlow covers the flow/diffusion family); RL added.* On 6 GB: small batch + grad accumulation,
+  (ManiFlow covers the flow/diffusion family); RL added.* *Amended 2026-12-15 (user): sampling-based MPC
+  added as a method, using the calibrated twin as its model (predictive sampling / MPPI, cost from
+  the MIDI score plus neighbour-key clearance); the learned world-model MPC of Phase 5 stays later.* On 6 GB: small batch + grad accumulation,
   freeze vision towers / LoRA where needed. Precision decided empirically.
 - Action space: absolute + relative **joint positions** now; reserve an `ee_delta` config flag for the later
   human-video phase (not MVP).

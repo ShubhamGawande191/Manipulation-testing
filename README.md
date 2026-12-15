@@ -28,6 +28,24 @@ amounts, so a failure can be blamed on *what* the object is, not on how much it 
 
 ![Six paired scenes](tracks/blender-pipeline/scene/batch_pairs_s3-s8.jpg)
 
+### Next: the SO-101 plays a real MIDI keyboard (trailer)
+
+[![SO-101 twin playing Jingle Bells on a MiniLab 3 (click for the video)](docs/media/minilab-trailer.jpg)](https://github.com/ShubhamGawande191/Manipulation-testing/releases/tag/minilab-trailer-2026-12-15)
+
+**[Watch the 35 s trailer](https://github.com/ShubhamGawande191/Manipulation-testing/releases/tag/minilab-trailer-2026-12-15)**: the MuJoCo twin of our SO-101 plays Jingle Bells at 120 bpm
+on an Arturia MiniLab 3, rendered in Blender, with a piano sound made from the notes the arm
+actually played (51/51 on time) and lyrics timed to them. It is a trailer, not a result:
+
+- It is simulation. The MiniLab model is a draft (keys not yet measured), and a contact audit
+  shows the fingertips still push unplayed keys most of the way to sounding, which MIDI cannot
+  see ([issue](tracks/minilab/issues/001-mispress-margin-unplayed-keys-reach-80.md)).
+- The arm sits above the desk because the real arm is mounted a little above the table.
+- The joint speed cap is 3 rad/s; the real arm has been tested to 1 rad/s.
+
+Next is the real arm on the real keyboard: scripted planner with practice from MIDI first, then
+ACT, SmolVLA, ManiFlow, RL and sampling MPC compared on the same task, across servo gains and
+speeds ([plan](tracks/minilab/PLAN.md)).
+
 ## Capabilities today
 
 | | What works | Details |

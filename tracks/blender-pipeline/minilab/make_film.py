@@ -33,8 +33,11 @@ def ts(t):
 caption = (
     f"Simulated SO-101 twin (MuJoCo), {meta['bpm']:.0f} bpm, joint speed cap "
     f"{meta['max_vel']:g} rad/s - the real arm is tested to 1 rad/s. "
-    f"Score {meta['score']['on_time']}/51 notes on time."
+    f"Score {meta['score']['on_time']}/51 notes on time.\\N"
+    "The MiniLab model is a draft (not yet measured), and the arm sits above the desk because the "
+    "real arm is mounted a little above the table."
 )
+END_HOLD_S = 3.5
 ass = [
     "[Script Info]",
     "ScriptType: v4.00+",
@@ -73,6 +76,10 @@ for words in syll:
         f"Dialogue: 0,{ts(start)},{ts(nxt - 0.4)},Lyric,,0,0,0,,{{\\fad(150,150)\\k35}}{karaoke}"
     )
     i += len(words)
+ass.append(
+    f"Dialogue: 0,{ts(end_t)},{ts(end_t + END_HOLD_S)},Title,,0,0,0,,"
+    "{\\fad(400,0)}A trailer.\\N{\\fs48}Next: the real SO-101 on the real MiniLab."
+)
 sub = render / "lyrics.ass"
 sub.write_text("\n".join(ass) + "\n")
 
@@ -80,7 +87,8 @@ cmd = [
     "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
     "-framerate", str(meta["fps"]), "-i", str(render / "frames" / "f_%04d.png"),
     "-i", str(anim / "performance.wav"),
-    "-vf", f"ass={sub}", "-c:v", "libx264", "-crf", "18", "-preset", "slow", "-pix_fmt", "yuv420p",
+    "-vf", f"tpad=stop_mode=clone:stop_duration={END_HOLD_S},ass={sub}",
+    "-c:v", "libx264", "-crf", "18", "-preset", "slow", "-pix_fmt", "yuv420p",
     "-c:a", "aac", "-b:a", "192k", "-shortest", str(out),
 ]  # fmt: skip
 subprocess.run(cmd, check=True)
