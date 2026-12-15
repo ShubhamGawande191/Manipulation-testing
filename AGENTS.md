@@ -29,6 +29,15 @@ uv run pytest                 # hardware tests are deselected (-m hw to run them
 uv run ruff check . && uv run ruff format .
 ```
 
+## How to think (all agents)
+
+Work like a PhD student, not a task runner. Before building, ask: what is the open question, what
+would change our mind, and what is the cheapest experiment that answers it? State the hypothesis and
+the strongest alternative explanation; look for the confound (data size, compute, seeds, eval leak)
+before believing a gain. Prefer a different angle over a bigger version of the same thing, and say
+what the result would mean for the field, not only for this repo. Read the closest prior work
+(GitHub issues first, then papers) and name what is new in ours.
+
 ## Hard rules
 
 1. Live arm motion only with the operator present; torque off while the scene changes. After any
