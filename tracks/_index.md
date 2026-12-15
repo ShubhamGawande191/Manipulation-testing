@@ -4,9 +4,10 @@
 | track | status | stage | updated | job |
 |---|---|---|---|---|
 | [agentic-curation](agentic-curation/CONTEXT.md) | draft | 03_sim-experiment | 2026-12-15 | can a coding agent close the expert-to-policy gap on an SO-101 sim task |
+| [blender-pipeline](blender-pipeline/CONTEXT.md) | draft | 03_sim-experiment | 2026-12-15 | which Blender jobs pay off in the SO-101 lab |
 | [harness-sim2real](harness-sim2real/CONTEXT.md) | active | 02_twin-calibration | 2026-12-13 | one runtime for skills over fake, sim and real backends |
 | [minilab](minilab/CONTEXT.md) | active | 03_sim-experiment | 2026-12-13 | the arm plays an Arturia MiniLab 3, scored by MIDI |
 | [multi-sim](multi-sim/CONTEXT.md) | active | 03_sim-experiment | 2026-12-13 | train, generate data and evaluate across several simulators |
 | [nedo-solver](nedo-solver/CONTEXT.md) | draft | 03_sim-experiment | 2026-12-15 | is NeDO a faster deformable solver than VBD for our cloth / soft scenes |
-| [r2s2r](r2s2r/CONTEXT.md) | draft | 03_sim-experiment | 2026-12-15 | what of InSpatio-R2S2R (real-to-sim-to-real) is usable for the SO-101 lab |
 | [rig-autoreset](rig-autoreset/CONTEXT.md) | waiting | 03_sim-experiment | 2026-12-13 | pick from the tray, drop into the cylinder, learn on the real arm |
+| [so101-r2s2r](so101-r2s2r/CONTEXT.md) | draft | 03_sim-experiment | 2026-12-15 | the SO-101 end-to-end real-to-sim-to-real pipeline |
