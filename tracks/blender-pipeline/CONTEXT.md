@@ -34,6 +34,13 @@ No Isaac renderer.
 - Others to check before building: BlenderProc (GPL-3, image generation), Holodeck/ProcTHOR (AI2-THOR),
   Physicl Scenes (6,499 artist scenes, 2611.33137; Physicl also in the SimReady lists), HomeWorld, RoboHome.
 
+### Asset quality (user, 2026-12-15)
+Procedural assets (Infinigen, ProcTHOR) look procedural, and Infinigen's exports look worse than
+its own renders (#475, #445). Use Infinigen at most for room layout; objects and materials come
+from photoscanned sources: Poly Haven (CC0 HDRIs, PBR scans, models; R2S2R used 277 of its
+textures), R2S2R objects (CC-BY), SimReady lists (ALLSIDES scanned objects). Clutter is the target:
+it is cheap to build both in Blender and on the real bench.
+
 ### Open question for us (not answered by the above)
 For a tabletop SO-101, home scenes matter as the *distribution of backgrounds, clutter and
 distractors* around the workspace. Nobody has shown that procedurally generated home scenes improve
