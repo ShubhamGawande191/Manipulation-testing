@@ -83,3 +83,11 @@ Newton and Unreal with the same geometry, collision and physics (consistency acr
 1. SO-101 + table + 3 objects scene from one recorded twin episode; render both cameras; side by side
    with a real frame from the same pose.
 2. Gap metric baseline: real vs MuJoCo render vs Blender render vs Blender + real-texture projection.
+
+## Infinigen trial (2026-12-15)
+`generate_indoors --task coarse` (fast_solve, singleroom, restricted to Kitchen), seed 0: 18 min CPU,
+94 MB `.blend`, 132 objects, 2 cameras. The camera view shows only the room shell: pink walls, a
+window with blinds, a doorway, a bare floor. It has no counters or appliances, because the coarse
+task does not add furniture or fine geometry (the `populate` and fine tasks do that, at more
+CPU hours). It is not usable as a kitchen yet. Keep it only as a source of room shells; tabletop
+realism comes from photoscanned objects and textures (`scene/`).
