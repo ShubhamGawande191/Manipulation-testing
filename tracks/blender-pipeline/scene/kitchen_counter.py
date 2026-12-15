@@ -3,7 +3,9 @@
 blender -b --factory-startup -P kitchen_counter.py -- <arm.json> <out_dir> [samples] [key=value ...]
   stage=export   write <out_dir>/phys.json for settle.py and stop (no render)
   poses=<file>   apply settled poses from settle.py before rendering
-  lt_seed=<int>, lt_k=<int>   long-tail objects (sock, phone, napkin, ...) in the workspace
+  lt_seed=<int>, lt_k=<int>   long-tail objects (sock, phone, napkin, ...); lt_k=-1: 2 to 8
+  swap=1         paired control: same scene, each long-tail object -> matched kitchen object
+  light=day|evening|night     views=all|robot (robot: skip the room view)
 
 Layout is hand-authored the way a real counter is used (bottles and cans along the backsplash,
 fruit bowl, food on a board, products in groups), not uniformly random. Closed room so light
@@ -33,7 +35,8 @@ OPT = dict(a.split("=", 1) for a in argv[2:] if "=" in a)
 STAGE = OPT.get("stage", "render")
 PH = "/data/assets/polyhaven"
 R2 = "/data/datasets/r2s2r/objects"
-rng = random.Random(0)
+LAYOUT_SEED = int(OPT.get("layout_seed", OPT.get("lt_seed", 0)))
+rng = random.Random(LAYOUT_SEED)  # background layout; seed 0 is the hand-authored v1-v3 counter
 os.makedirs(OUT, exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene
@@ -305,8 +308,8 @@ towel_xy = (0.05, -0.55)
 placed.append((*towel_xy, 0.085))
 put("ph", "wooden_spoon", 0.03, -0.33, yaw=math.radians(80))
 # supermarket products from R2S2R near the robot's workspace (the task-relevant clutter)
-for name, x, y in [
-    ("obj_000003", 0.22, -0.20),
+PRODUCTS = [
+    ("obj_000003", 0.22, -0.20),  # the task object (target), always first and nearly fixed
     ("obj_000008", 0.14, -0.30),
     ("obj_000009", 0.30, -0.40),
     ("obj_000010", 0.16, 0.20),
@@ -316,18 +319,22 @@ for name, x, y in [
     ("obj_000112", 0.03, 0.92),
     ("obj_000126", 0.05, 0.30),
     ("obj_000287", 0.13, 0.80),
-]:
-    put(
-        "r2",
-        name,
-        x + rng.uniform(-0.02, 0.02),
-        y + rng.uniform(-0.02, 0.02),
-        dyn=True,
-        search=0.15,
-    )
-extra = json.load(open("/data/datasets/r2s2r/kitchen_selection.json"))["objects"]
-for name, (x, y) in zip(extra, [(0.30, -0.10), (0.36, 0.10), (0.15, 0.13), (0.25, 0.35)]):
-    put("r2", name, x, y, dyn=True, search=0.15)
+]
+selection = json.load(open("/data/datasets/r2s2r/kitchen_selection.json"))["objects"]
+EXTRA_XY = [(0.30, -0.10), (0.36, 0.10), (0.15, 0.13), (0.25, 0.35)]
+if LAYOUT_SEED == 0:  # the hand-authored counter of v1-v3
+    others, jit, extras = PRODUCTS[1:], 0.02, list(zip(selection, EXTRA_XY))
+else:  # a different but plausible counter: products shift, some are absent, extras vary
+    others = [p for p in PRODUCTS[1:] if rng.random() < 0.8]
+    rng.shuffle(others)
+    jit = 0.07
+    extras = list(zip(rng.sample(selection, len(EXTRA_XY)), EXTRA_XY))
+name, x, y = PRODUCTS[0]
+put("r2", name, x + rng.uniform(-0.02, 0.02), y + rng.uniform(-0.02, 0.02), dyn=True, search=0.15)
+for name, x, y in others:
+    put("r2", name, x + rng.uniform(-jit, jit), y + rng.uniform(-jit, jit), dyn=True, search=0.15)
+for name, (x, y) in extras:
+    put("r2", name, x + rng.uniform(-jit, jit), y + rng.uniform(-jit, jit), dyn=True, search=0.15)
 
 # ---------------- long tail: things nobody expects on the counter ----------------
 target = next(r for r in dynamic if r.name.startswith("r2_obj_000003"))
@@ -336,7 +343,11 @@ _lo, _hi = bbox([o for o in target.children_recursive if o.type == "MESH"])
 target_xy = ((_lo.x + _hi.x) / 2, (_lo.y + _hi.y) / 2)
 target_r = 0.5 * math.hypot(_hi.x - _lo.x, _hi.y - _lo.y)
 longtail_meta = []
-if int(OPT.get("lt_k", 0)) > 0:
+LT_SEED = int(OPT.get("lt_seed", 0))
+LT_K = int(OPT.get("lt_k", 0))
+if LT_K < 0:
+    LT_K = random.Random(LT_SEED + 999).randint(2, 8)
+if LT_K > 0:
     tops = []
     for r in dynamic:
         lo_, hi_ = bbox([o for o in r.children_recursive if o.type == "MESH"])
@@ -349,13 +360,14 @@ if int(OPT.get("lt_k", 0)) > 0:
         for v in g["verts"][::7]
     ]
     for ob, meta in longtail.scatter(
-        random.Random(int(OPT.get("lt_seed", 0))),
-        int(OPT["lt_k"]),
+        random.Random(LT_SEED),
+        LT_K,
         region=(0.06, 0.42, -0.36, 0.40),
         target=(*target_xy, target_r),
         placed=placed,
         tops=tops,
         blockers=[p for p in arm_pts if p[2] < 0.25],
+        swap=OPT.get("swap", "0") == "1",
     ):
         dynamic.append(ob)
         longtail_meta.append(meta)
@@ -490,21 +502,47 @@ realism.cable(
     tree=tree,
 )
 
-# ---------------- light: sky + sun through the window, warm ceiling lamp ----------------
+# ---------------- light: varied per seed, never the same rig twice ----------------
+# Fixed camera exposure (below) as on the bench, so brightness follows the light. Each seed draws
+# the sky (HDRI and its rotation), the sun through the window (direction, colour, strength), the
+# ceiling lamp (position, size, colour) and optional sources (under-cabinet strip, light from a
+# doorway). day: sun + sky + lamps; evening: dusk sky + lamps; night: lamps only, dimmer.
+# Calibrated so the overview camera's mean grey spans about the EPIC-KITCHENS range (32 to 100+).
+LIGHT = OPT.get("light", "day")
+lrng = random.Random(int(OPT.get("light_seed", OPT.get("lt_seed", 0))) + 7)
+fixed = OPT.get("light_seed") is None and int(OPT.get("lt_seed", 0)) == 0  # v1-v3 look
+HDRIS = ["veranda", "adams_place_bridge", "metro_noord", "royal_esplanade", "lebombo"]
+hdri = "veranda" if fixed else lrng.choice(HDRIS)
 w = bpy.data.worlds.new("outside")
 sc.world = w
 w.use_nodes = True
 env = w.node_tree.nodes.new("ShaderNodeTexEnvironment")
-env.image = bpy.data.images.load(glob.glob(f"{PH}/hdri/veranda/*.hdr")[0])
+env.image = bpy.data.images.load(glob.glob(f"{PH}/hdri/{hdri}/*.hdr")[0])
+mapping = w.node_tree.nodes.new("ShaderNodeMapping")
+mapping.inputs["Rotation"].default_value[2] = 0.0 if fixed else lrng.uniform(0, 2 * math.pi)
+w.node_tree.links.new(
+    w.node_tree.nodes.new("ShaderNodeTexCoord").outputs["Generated"], mapping.inputs[0]
+)
+w.node_tree.links.new(mapping.outputs[0], env.inputs["Vector"])
 w.node_tree.links.new(env.outputs["Color"], w.node_tree.nodes["Background"].inputs["Color"])
-w.node_tree.nodes["Background"].inputs["Strength"].default_value = 1.6
+sky = {"day": 1.6, "evening": 0.12, "night": 0.01}[LIGHT]
+w.node_tree.nodes["Background"].inputs["Strength"].default_value = (
+    sky if fixed else sky * lrng.uniform(0.5, 1.6)
+)
 sun = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN"))
-sun.data.energy = 7.0
 sun.data.angle = math.radians(1.5)
-sun.data.color = kelvin_rgb(5200)
-sun.rotation_euler = (
-    mathutils.Vector((-0.55, -0.25, -0.62)).to_track_quat("-Z", "Y").to_euler()
-)  # in through the window
+if fixed:
+    sun_dir, sun_k, sun_e = mathutils.Vector((-0.55, -0.25, -0.62)), 5200, 7.0
+else:  # in through the back-wall window: azimuth around -x, elevation 12 to 60 degrees
+    az, el = math.radians(lrng.uniform(-55, 55)), math.radians(lrng.uniform(12, 60))
+    sun_dir = mathutils.Vector(
+        (-math.cos(el) * math.cos(az), math.cos(el) * math.sin(az), -math.sin(el))
+    )
+    sun_k = lrng.uniform(3500, 6000) if el < math.radians(25) else lrng.uniform(4800, 6200)
+    sun_e = lrng.uniform(3.0, 9.0)
+sun.data.energy = sun_e if LIGHT == "day" else 0.0
+sun.data.color = kelvin_rgb(sun_k)
+sun.rotation_euler = sun_dir.to_track_quat("-Z", "Y").to_euler()
 COL.objects.link(sun)
 portal = bpy.data.objects.new("portal", bpy.data.lights.new("portal", "AREA"))
 portal.data.shape = "RECTANGLE"
@@ -515,11 +553,50 @@ portal.rotation_euler = (0, math.radians(-90), 0)
 COL.objects.link(portal)
 lamp = bpy.data.objects.new("ceiling_lamp", bpy.data.lights.new("ceiling_lamp", "AREA"))
 lamp.data.shape = "DISK"
-lamp.data.size = 0.35
-lamp.data.energy = 60
-lamp.data.color = kelvin_rgb(3000)
-lamp.location = (-0.4, 0.1, CEIL - 0.02)
+base_e = {"day": 60, "evening": 40, "night": 8}[LIGHT]
+if fixed:
+    lamp.data.size, lamp.data.energy, lamp_k = 0.35, base_e, 2700 if LIGHT == "night" else 3000
+    lamp.location = (-0.4, 0.1, CEIL - 0.02)
+else:
+    lamp.data.size = lrng.uniform(0.15, 0.6)
+    lamp.data.energy = base_e * lrng.uniform(0.5, 1.8)
+    lamp_k = lrng.uniform(2600, 4200)
+    lamp.location = (lrng.uniform(-1.3, 0.3), lrng.uniform(-1.4, 1.4), CEIL - 0.02)
+lamp.data.color = kelvin_rgb(lamp_k)
 COL.objects.link(lamp)
+extra_lights = []
+if not fixed and lrng.random() < 0.45:  # LED strip under the wall cabinet: hard local light
+    strip = bpy.data.objects.new("under_cabinet", bpy.data.lights.new("under_cabinet", "AREA"))
+    strip.data.shape = "RECTANGLE"
+    strip.data.size, strip.data.size_y = 0.03, 0.9
+    strip.data.energy = {"day": 15, "evening": 15, "night": 6}[LIGHT] * lrng.uniform(0.6, 1.6)
+    strip.data.color = kelvin_rgb(lrng.uniform(2700, 5000))
+    strip.location = (BACK - 0.28, lrng.uniform(-0.9, -0.2), 0.60)
+    COL.objects.link(strip)
+    extra_lights.append("under_cabinet")
+if not fixed and lrng.random() < 0.4:  # light spilling in from a doorway at one side
+    door = bpy.data.objects.new("doorway", bpy.data.lights.new("doorway", "AREA"))
+    door.data.shape = "RECTANGLE"
+    door.data.size, door.data.size_y = 0.8, 2.0
+    side = lrng.choice([-1, 1])
+    door.data.energy = {"day": 80, "evening": 60, "night": 20}[LIGHT] * lrng.uniform(0.5, 1.5)
+    door.data.color = kelvin_rgb(lrng.uniform(2700, 4500))
+    door.location = (lrng.uniform(-1.6, -0.6), side * 2.55, 0.1)
+    door.rotation_euler = (side * math.radians(90), 0, 0)
+    COL.objects.link(door)
+    extra_lights.append("doorway")
+LIGHT_META = {
+    "preset": LIGHT,
+    "hdri": hdri,
+    "sun_dir": [round(v, 3) for v in sun_dir],
+    "sun_kelvin": round(sun_k),
+    "sun_energy": round(sun.data.energy, 2),
+    "lamp_xy": [round(lamp.location.x, 2), round(lamp.location.y, 2)],
+    "lamp_kelvin": round(lamp_k),
+    "lamp_energy": round(lamp.data.energy, 1),
+    "extra": extra_lights,
+}
+print("LIGHTING", LIGHT_META)
 
 
 # ---------------- cameras ----------------
@@ -539,9 +616,10 @@ def camera(name, loc, target, lens, dof=None):
 
 
 MARGIN = 1.4  # robot renders are pinhole with a border; sensor.py applies the calibrated distortion
-views = {
-    "ego": (camera("ego", (-0.62, -0.42, 0.72), (0.30, 0.05, -0.02), 24, dof=1.05), (1280, 720))
-}
+views = {}
+if OPT.get("views", "all") == "all":
+    ego = camera("ego", (-0.62, -0.42, 0.72), (0.30, 0.05, -0.02), 24, dof=1.05)
+    views["ego"] = (ego, (1280, 720))
 for c in arm.get("cameras", []):
     cam = bpy.data.objects.new(c["name"], bpy.data.cameras.new(c["name"]))
     COL.objects.link(cam)
@@ -566,10 +644,17 @@ sc.cycles.use_denoising = True
 sc.cycles.max_bounces = 8
 sc.view_settings.view_transform = "AgX"
 sc.view_settings.look = "AgX - Medium High Contrast"
+# fixed camera exposure, as on the bench (locked exposure): calibrated so the overview camera's
+# mean grey is about 127 / 98 / 33 for day / evening / night, spanning the EPIC-KITCHENS range
+sc.view_settings.exposure = -1.5
 for name, (cam, res) in views.items():
     sc.camera = cam
     sc.render.resolution_x, sc.render.resolution_y = res
     sc.render.filepath = os.path.join(OUT, f"kitchen_{name}.png")
     bpy.ops.render.render(write_still=True)
+_mp = os.path.join(OUT, "scene_meta.json")
+_m = json.load(open(_mp))
+_m["lighting"] = LIGHT_META
+json.dump(_m, open(_mp, "w"), indent=1)
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, "kitchen.blend"))
 print("KITCHEN done", len(placed), "footprints")

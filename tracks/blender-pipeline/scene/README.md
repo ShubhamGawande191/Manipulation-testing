@@ -12,6 +12,17 @@ strong_light): warm/cool presets change the image by 1.6-2.3 grey levels on aver
 one-sided light by 8-11. The preset gains here are our approximation of R2S2R's, not their values.
 Objects are placed by bounding box, not settled by physics yet; one render is ~10 s on the RTX 3060.
 
+## Status (2026-12-15) and task board
+Tasks are tracked on the GitHub project board
+https://github.com/users/ShubhamGawande191/projects/10 (done / in progress / to do).
+
+| version | what it added | image |
+|---|---|---|
+| v1 | hand-authored kitchen counter, window sun + lamp | `kitchen_v1_ego.jpg` |
+| v2 | robot cameras with calibrated lens distortion, wear and dirt | `kitchen_v2_*.jpg` |
+| v3 | long-tail objects, MuJoCo settle, cables lying on surfaces | `kitchen_v3_longtail_*.jpg` |
+| v4 | paired in-context controls, occlusion metrics, per-seed layout and lighting | `batch_pairs_s3-s8.jpg` |
+
 ## Kitchen counter v1 (`kitchen_counter.py`)
 One hand-authored counter: closed room, window with sun and sky, tiled backsplash, cabinets, a
 stove, and about 25 real-scale props (Poly Haven + R2S2R) grouped the way a counter is used.
@@ -71,3 +82,44 @@ spot nearby); objects were placed under the hanging gripper; stacked objects ign
 neighbours; a random vertex subsample shrank hulls so objects sank 1.7 cm; a stale world matrix
 put the last long-tail object 30 cm off in the render pass. Still open: 4 of 14 products find no
 free spot and are dropped (crowding); concave objects (bowls) are solid hulls.
+
+## v4: paired long-tail / in-context scenes with varied layout and lighting
+![six pairs](batch_pairs_s3-s8.jpg)
+
+Overview camera, after the calibrated lens model. Left of each pair: long-tail objects; right:
+the same scene with each one swapped for an ordinary kitchen object of equal top-down area and
+height (`swap=1`). Per seed (`batch.sh <arm.json> <out> <spp> <seeds...>`):
+- **Layout:** the target stays put; other products shift up to 7 cm, about 1 in 5 is absent,
+  extras are drawn from the 60 R2S2R products. 2 to 8 long-tail objects.
+- **Lighting:** HDRI and rotation, sun direction (azimuth +-55 deg, elevation 12 to 60 deg) and
+  colour, ceiling-lamp position/size/colour (2600 to 4200 K), optional under-cabinet strip and
+  doorway light; day / evening / night presets; fixed camera exposure, as on the bench.
+- **Checks:** `scene_metrics.py` measures how much of the target each robot camera sees and what
+  hides the rest (long-tail objects, robot, other); `pairs_report.py` flags pairs whose objects
+  settled > 3 cm apart or whose occlusion differs by > 10 points.
+
+Batch s3-s8 (128 spp, about 3.5 min per scene on the RTX 3060):
+
+| seed | light | n | swaps | max shift cm | target visible LT / IC | hidden by swapped LT / IC | grey LT / IC | check |
+|---|---|---|---|---|---|---|---|---|
+| s3 | day | 6 | paper_ball->fruit, plastic_bag->dish_cloth, pen->chopstick, hair_tie->bottle_caps, sock->dish_cloth, hair_tie->bottle_caps | 3.7 | 0.88 / 0.88 | 0.00 / 0.00 | 88 / 86 | object moved 4 cm apart |
+| s4 | evening | 4 | paper_ball->fruit, hair_tie->bottle_caps, phone->sponge, plastic_bag->dish_cloth | 0.5 | 0.69 / 0.66 | 0.31 / 0.34 | 144 / 145 | ok |
+| s5 | night | 4 | plastic_bag->dish_cloth, paper_ball->fruit, paper_ball->fruit, pen->chopstick | 5.2 | 1.00 / 0.96 | 0.00 / 0.00 | 11 / 10 | object moved 5 cm apart |
+| s6 | day | 3 | phone->sponge, hair_tie->bottle_caps, pen->chopstick | 0.1 | 0.68 / 0.65 | 0.02 / 0.04 | 107 / 110 | ok |
+| s7 | evening | 3 | hair_tie->bottle_caps, sock->dish_cloth, coins->bottle_caps | 3.9 | 0.80 / 0.80 | 0.00 / 0.00 | 86 / 87 | object moved 4 cm apart |
+| s8 | night | 7 | paper_ball->fruit, pen->chopstick, coins->bottle_caps, plastic_bag->dish_cloth, napkin->fruit, paper_ball->fruit, hair_tie->bottle_caps | 1.2 | 1.00 / 1.00 | 0.00 / 0.00 | 37 / 37 | ok |
+
+Reading:
+- Occlusion is now matched within 3 points in all pairs; the first batch had a 19-point gap
+  (a dish cloth stretched to the sock's bounding box). Object counts match in every pair (a
+  first version placed by the counterpart's size and diverged).
+- 3 of 6 pairs are flagged because one object settled 4 to 5 cm differently (crumpled paper vs
+  fruit, bag vs cloth). Whether that matters depends on the object's distance to the target; the
+  flag stays and such pairs are excluded from the paired test until checked.
+- Brightness now spans 10 to 145 grey, wider than EPIC-KITCHENS (27 to 113, 5th to 95th pct):
+  the random lamp and sky multipliers stack. To do: clamp to the measured range, ideally the real
+  bench's, not EPIC's GoPro auto-exposure.
+- Robot self-occlusion of the target (fixed arm pose): 0 to 30 % from the overview camera
+  (depends on where the target settles), 71 to 96 % from the wrist camera (the fixed jaw). With
+  the arm in this pose the wrist view barely sees the target; real episodes start from a
+  different pose, so this is a property of the test pose, not of the camera.

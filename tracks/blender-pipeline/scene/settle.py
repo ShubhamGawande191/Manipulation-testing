@@ -6,7 +6,8 @@ phys.json comes from `kitchen_counter.py ... stage=export`: static parts (room, 
 background props) as world-space vertex clouds, and the dynamic objects (workspace products,
 long-tail objects) as vertex clouds around their centre with a density. Every geom collides as the
 convex hull of its vertices: cheap, and stable enough to drop a sock onto a box or let a bottle
-tip. Concave objects (a bowl) are solid hulls; that only matters for objects of interest, which
+tip. Rolling friction (condim 6) stops fruit rolling like ideal spheres. Concave objects
+(a bowl) are solid hulls; that only matters for objects of interest, which
 can get a convex decomposition later if a task needs it.
 
 Writes poses.json: {name: {"c0": [...], "pos": [...], "quat_wxyz": [...]}} for every dynamic
@@ -41,7 +42,7 @@ for i, d in enumerate(ph["dynamic"]):
     )
 xml = f"""<mujoco>
 <option timestep="0.001" integrator="implicitfast"/>
-<default><geom friction="0.9 0.01 0.001" condim="4" solref="0.004 1"/></default>
+<default><geom friction="0.9 0.01 0.003" condim="6" solref="0.004 1"/></default>
 <asset>{"".join(assets)}</asset>
 <worldbody>{"".join(world)}</worldbody>
 </mujoco>"""

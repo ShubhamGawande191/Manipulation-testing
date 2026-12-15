@@ -11,14 +11,56 @@ ob["longtail"] (class) and ob["density"] (kg/m^3, for the physics settle).
 """
 
 import math
+import random
 
 import bpy
 import mathutils
 from realism import _mat, add_wear
 
 
-def _finish(ob, cls, density, mat):
-    ob.data.materials.append(mat)
+def _eval_dims(ob):
+    """Size of the evaluated mesh (with modifiers); ob.dimensions ignores displacement."""
+    bpy.context.view_layer.update()
+    dg = bpy.context.evaluated_depsgraph_get()
+    ev = ob.evaluated_get(dg)
+    me = ev.to_mesh()
+    pts = [v.co for v in me.vertices]
+    d = mathutils.Vector([max(p[i] for p in pts) - min(p[i] for p in pts) for i in range(3)])
+    ev.to_mesh_clear()
+    return mathutils.Vector([d[i] * ob.scale[i] for i in range(3)])
+
+
+def _footprint(ob):
+    """Top-down area (m^2) of the evaluated mesh's convex hull in xy: what it can cover."""
+    bpy.context.view_layer.update()
+    dg = bpy.context.evaluated_depsgraph_get()
+    ev = ob.evaluated_get(dg)
+    me = ev.to_mesh()
+    pts = sorted(
+        {(round(v.co.x * ob.scale.x, 5), round(v.co.y * ob.scale.y, 5)) for v in me.vertices}
+    )
+    ev.to_mesh_clear()
+
+    def half(ps):
+        h = []
+        for p in ps:
+            while (
+                len(h) >= 2
+                and (
+                    (h[-1][0] - h[-2][0]) * (p[1] - h[-2][1])
+                    - (h[-1][1] - h[-2][1]) * (p[0] - h[-2][0])
+                )
+                <= 0
+            ):
+                h.pop()
+            h.append(p)
+        return h
+
+    hull = half(pts)[:-1] + half(pts[::-1])[:-1]  # monotone chain
+    return 0.5 * abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(hull, hull[1:] + hull[:1])))
+
+
+def _lift(ob):
     bpy.context.view_layer.update()
     dg = bpy.context.evaluated_depsgraph_get()
     ev = ob.evaluated_get(dg)
@@ -26,6 +68,11 @@ def _finish(ob, cls, density, mat):
     zmin = min((ob.matrix_world @ v.co).z for v in me.vertices)
     ev.to_mesh_clear()
     ob.location.z -= zmin
+
+
+def _finish(ob, cls, density, mat):
+    ob.data.materials.append(mat)
+    _lift(ob)
     ob["longtail"] = cls
     ob["density"] = density
     return ob
@@ -126,8 +173,12 @@ def plastic_bag(rng):
     ob.scale = (1.3, 1.0, 0.3)
     bpy.ops.object.transform_apply(scale=True)
     _clouds(ob, 0.025, 0.03, "bag_folds")
+    _clouds(ob, 0.006, 0.004, "bag_wrinkles")
+    ob.modifiers.new("smooth", "SUBSURF").levels = 1
+    bpy.ops.object.shade_smooth()
     rgb = rng.choice([(0.92, 0.92, 0.92), (0.25, 0.45, 0.85), (0.9, 0.85, 0.3)])
-    return _finish(ob, "plastic_bag", 60, _mat("bag_film", rgb, 0.25, transmission=0.55, ior=1.5))
+    m = _mat("bag_film", rgb, 0.35, transmission=0.25, ior=1.5)  # thin film: milky, not glass
+    return _finish(ob, "plastic_bag", 60, m)
 
 
 def hair_tie(rng):
@@ -172,6 +223,106 @@ def coins(rng, n=3):
     return _finish(ob, "coins", 7500, m)
 
 
+# ---- in-context counterparts: ordinary kitchen things, scaled to the long-tail object's size ----
+def dish_cloth(rng):
+    bpy.ops.mesh.primitive_cube_add(size=1)
+    ob = bpy.context.object
+    ob.name = "dish_cloth"
+    ob.scale = (0.2, 0.14, 0.02)
+    bpy.ops.object.transform_apply(scale=True)
+    ob.modifiers.new("soft", "BEVEL").width = 0.006
+    ob.modifiers.new("sub", "SUBSURF").levels = 2
+    _clouds(ob, 0.03, 0.004, "cloth_lumps")
+    rgb = rng.choice([(0.75, 0.2, 0.15), (0.2, 0.4, 0.6), (0.85, 0.82, 0.7), (0.3, 0.5, 0.3)])
+    m = _mat("dish_cloth", rgb, 0.95)
+    m.node_tree.nodes["Principled BSDF"].inputs["Sheen Weight"].default_value = 0.5
+    return _finish(ob, "dish_cloth", 250, m)
+
+
+def sponge(rng):
+    bpy.ops.mesh.primitive_cube_add(size=1)
+    ob = bpy.context.object
+    ob.name = "sponge"
+    ob.scale = (0.07, 0.11, 0.03)
+    bpy.ops.object.transform_apply(scale=True)
+    ob.modifiers.new("soft", "BEVEL").width = 0.003
+    m = _mat("sponge", (0.9, 0.75, 0.15), 0.95)
+    nt = m.node_tree
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+    nt.links.new(nt.nodes.new("ShaderNodeTexCoord").outputs["Object"], sep.inputs[0])
+    ramp = nt.nodes.new("ShaderNodeValToRGB")  # green scrub layer on the bottom third
+    ramp.color_ramp.interpolation = "CONSTANT"
+    ramp.color_ramp.elements[0].color = (0.05, 0.3, 0.08, 1)
+    ramp.color_ramp.elements[1].color = (*rng.choice([(0.9, 0.75, 0.15), (0.3, 0.5, 0.9)]), 1)
+    ramp.color_ramp.elements[1].position = 0.4
+    mr = nt.nodes.new("ShaderNodeMapRange")
+    mr.inputs["From Min"].default_value, mr.inputs["From Max"].default_value = -0.015, 0.015
+    nt.links.new(sep.outputs["Z"], mr.inputs["Value"])
+    nt.links.new(mr.outputs["Result"], ramp.inputs["Fac"])
+    nt.links.new(ramp.outputs["Color"], nt.nodes["Principled BSDF"].inputs["Base Color"])
+    return _finish(ob, "sponge", 60, m)
+
+
+def fruit(rng):
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=32, ring_count=16, radius=0.035)
+    ob = bpy.context.object
+    ob.name = "fruit"
+    ob.scale = (1.0, 1.0, rng.uniform(0.85, 1.05))
+    bpy.ops.object.shade_smooth()
+    _clouds(ob, 0.01, 0.0008, "peel")
+    rgb = rng.choice([(0.9, 0.75, 0.1), (0.85, 0.4, 0.05), (0.3, 0.55, 0.1), (0.7, 0.08, 0.05)])
+    return _finish(ob, "fruit", 900, _mat("fruit_peel", rgb, 0.45, subsurface=0.1))
+
+
+def bottle_caps(rng, n=1):
+    import bmesh
+
+    me = bpy.data.meshes.new("caps")
+    bm = bmesh.new()
+    for _ in range(n):
+        g = bmesh.ops.create_cone(
+            bm, cap_ends=True, segments=24, radius1=0.015, radius2=0.015, depth=0.012
+        )
+        off = mathutils.Vector((rng.uniform(-0.02, 0.02), rng.uniform(-0.02, 0.02), 0.006))
+        bmesh.ops.translate(bm, verts=g["verts"], vec=off if n > 1 else (0, 0, 0.006))
+    bm.to_mesh(me)
+    bm.free()
+    ob = bpy.data.objects.new("bottle_caps", me)
+    bpy.context.scene.collection.objects.link(ob)
+    rgb = rng.choice([(0.1, 0.3, 0.7), (0.8, 0.1, 0.1), (0.9, 0.9, 0.9)])
+    return _finish(ob, "bottle_caps", 900, _mat("cap_plastic", rgb, 0.4))
+
+
+def chopstick(rng):
+    bpy.ops.mesh.primitive_cone_add(vertices=12, radius1=0.0045, radius2=0.0022, depth=0.142)
+    ob = bpy.context.object
+    ob.name = "chopstick"
+    ob.rotation_euler.y = math.pi / 2
+    bpy.ops.object.transform_apply(rotation=True)
+    return _finish(ob, "chopstick", 700, _mat("bamboo", (0.72, 0.55, 0.32), 0.55))
+
+
+COUNTERPART = {
+    "sock": dish_cloth,
+    "plastic_bag": dish_cloth,
+    "napkin": fruit,
+    "paper_ball": fruit,
+    "phone": sponge,
+    "pen": chopstick,
+    "hair_tie": bottle_caps,
+    "coins": lambda r: bottle_caps(r, 3),
+}
+GROUP = {  # out of context in a kitchen vs ordinary kitchen litter
+    "sock": "out_of_context",
+    "phone": "out_of_context",
+    "pen": "out_of_context",
+    "hair_tie": "out_of_context",
+    "coins": "out_of_context",
+    "napkin": "litter",
+    "paper_ball": "litter",
+    "plastic_bag": "litter",
+}
+
 MAKERS = {
     "sock": sock,
     "phone": phone,
@@ -184,7 +335,9 @@ MAKERS = {
 }
 
 
-def scatter(rng, k, region, target, placed, tops, blockers=(), modes=("free", "near", "on_top")):
+def scatter(
+    rng, k, region, target, placed, tops, blockers=(), modes=("free", "near", "on_top"), swap=False
+):
     """Place k long-tail objects in the robot's workspace.
 
     region: (x0, x1, y0, y1) reachable counter area; target: (x, y, r) of the task object;
@@ -192,16 +345,28 @@ def scatter(rng, k, region, target, placed, tops, blockers=(), modes=("free", "n
     objects that 'on_top' may land on (the highest one under the new object sets its height);
     blockers: (x, y, z) points of things above the counter (the posed arm) to keep clear of.
     Footprints are circumscribed circles here: physics needs no overlap, unlike rendering.
+    swap=True: the paired control. Same draws, same places, but each object is replaced by its
+    in-context counterpart (COUNTERPART) scaled to the same bounding box.
     Returns a list of (object, metadata dict).
     """
     out = []
     for i in range(k):
         cls = rng.choice(list(MAKERS))
         ob = MAKERS[cls](rng)
+        shown = cls
+        dims = _eval_dims(ob)  # placement always uses the long-tail size: identical rng draws
+        if swap:  # same draws as the long-tail run, then a matched ordinary object
+            a0 = _footprint(ob)
+            bpy.data.objects.remove(ob)
+            ob = COUNTERPART[cls](random.Random(1000 + i))
+            k_xy = math.sqrt(a0 / max(_footprint(ob), 1e-9))  # same top-down area, own shape
+            k_z = dims.z / max(_eval_dims(ob).z, 1e-6)
+            ob.scale = (ob.scale[0] * k_xy, ob.scale[1] * k_xy, ob.scale[2] * k_z)
+            _lift(ob)
+            shown = ob["longtail"]
         ob.name = f"lt_{i}_{cls}"
         ob.rotation_euler.z = rng.uniform(0, 2 * math.pi)
         bpy.context.view_layer.update()
-        dims = ob.dimensions
         r = 0.5 * math.hypot(dims.x, dims.y) + 0.003
         h = dims.z
         mode = rng.choice(modes) if tops else rng.choice([m for m in modes if m != "on_top"])
@@ -241,6 +406,10 @@ def scatter(rng, k, region, target, placed, tops, blockers=(), modes=("free", "n
         meta = {
             "name": ob.name,
             "class": cls,
+            "shown": shown,
+            "group": GROUP[cls],
+            "variant": "incontext" if swap else "longtail",
+            "footprint_m2": round(_footprint(ob), 5),
             "mode": mode,
             "on": on,
             "xy": [round(x, 3), round(y, 3)],
