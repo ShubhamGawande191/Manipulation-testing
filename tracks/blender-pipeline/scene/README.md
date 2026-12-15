@@ -48,3 +48,26 @@ frames is a first reference, not a distribution.
 Seen in the frames and missing from our scene: speckled granite and laminate worktops, steel
 sinks and hobs, glossy black hobs with reflections, mess clustered where people work, hands and
 arms in view, motion blur.
+
+## Kitchen v3: long-tail objects, physics settle, cables on surfaces
+Real counters hold things nobody expects; clean datasets do not (see
+`docs/LITERATURE-SIM2REAL.md` section 6). Three changes:
+- `longtail.py`: procedural out-of-place objects (sock, phone, napkin, paper ball, plastic bag,
+  hair tie, pen, coins), placed `free`, `near` the target (0.5 to 4 cm gap) or `on_top` of
+  another object, clear of the posed arm. Every scene writes `scene_meta.json` with class, mode
+  and the settled position and distance to the target, so a policy failure can be traced to it.
+- `settle.py`: minimal physics in MuJoCo. Only objects of interest (workspace products and
+  long-tail objects) are free bodies, as exact convex hulls; the room, arm and background props
+  are static hulls. A start-penetration report, and a guard that keeps the start pose for anything
+  that ends off the counter or still moving. Flow:
+  `blender ... stage=export lt_k=6 lt_seed=1` -> `settle.py phys.json poses.json` ->
+  `blender ... 256 lt_k=6 lt_seed=1 poses=poses.json`.
+- Cables are dense splines pushed out of every solid (worktop, arm, column, objects); each run
+  prints how many samples remain inside a solid (0 for all three cables).
+
+Bugs the physics step exposed in the earlier layout, all fixed: inscribed-circle footprints let
+products overlap by 1 to 2 cm (now circumscribed for simulated objects, with a search for a free
+spot nearby); objects were placed under the hanging gripper; stacked objects ignored taller
+neighbours; a random vertex subsample shrank hulls so objects sank 1.7 cm; a stale world matrix
+put the last long-tail object 30 cm off in the render pass. Still open: 4 of 14 products find no
+free spot and are dropped (crowding); concave objects (bowls) are solid hulls.

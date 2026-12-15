@@ -180,17 +180,90 @@ def spill(center, radius, seed=0):
     return ob
 
 
-def cable(points, radius=0.0022, rgb=(0.02, 0.02, 0.022), name="cable"):
-    """Smooth rubber cable through 3D points (Bezier with auto handles)."""
+def _catmull(points, per=24):
+    """Dense Catmull-Rom samples through the control points (endpoints repeated)."""
+    P = [mathutils.Vector(p) for p in points]
+    P = [P[0]] + P + [P[-1]]
+    out = []
+    for k in range(1, len(P) - 2):
+        p0, p1, p2, p3 = P[k - 1], P[k], P[k + 1], P[k + 2]
+        for t in [i / per for i in range(per)]:
+            out.append(
+                0.5
+                * (
+                    2 * p1
+                    + (p2 - p0) * t
+                    + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t
+                    + (3 * p1 - p0 - 3 * p2 + p3) * t**3
+                )
+            )
+    out.append(P[-2])
+    return out
+
+
+def obstacle_tree(objects):
+    """One BVH in world coordinates over the evaluated meshes of `objects`."""
+    from mathutils.bvhtree import BVHTree
+
+    dg = bpy.context.evaluated_depsgraph_get()
+    verts, polys = [], []
+    for ob in objects:
+        if ob.type != "MESH":
+            continue
+        ev = ob.evaluated_get(dg)
+        me = ev.to_mesh()
+        off = len(verts)
+        verts += [ob.matrix_world @ v.co for v in me.vertices]
+        polys += [[off + i for i in p.vertices] for p in me.polygons]
+        ev.to_mesh_clear()
+    return BVHTree.FromPolygons(verts, polys)
+
+
+def _inside(tree, p):
+    """Ray parity along +z (offset to avoid edges): odd number of crossings = inside."""
+    d = mathutils.Vector((0.013, 0.007, 1.0)).normalized()
+    o, n = p.copy(), 0
+    for _ in range(64):
+        loc, _nrm, _i, _dist = tree.ray_cast(o, d)
+        if loc is None:
+            break
+        n += 1
+        o = loc + d * 1e-5
+    return n % 2 == 1
+
+
+def cable(points, radius=0.0022, rgb=(0.02, 0.02, 0.02), name="cable", tree=None):
+    """A cable through `points`, pushed out of every solid in `tree` so it lies on surfaces."""
+    pts = _catmull(points)
+    if tree is not None:
+        for _ in range(12):
+            pts = (
+                [pts[0]]
+                + [
+                    0.25 * pts[k - 1] + 0.5 * pts[k] + 0.25 * pts[k + 1]
+                    for k in range(1, len(pts) - 1)
+                ]
+                + [pts[-1]]
+            )
+            for k in range(1, len(pts) - 1):
+                p = pts[k]
+                loc, _n, _i, dist = tree.find_nearest(p)
+                if loc is None:
+                    continue
+                if _inside(tree, p):
+                    pts[k] = loc + (loc - p).normalized() * radius * 1.05 if dist > 1e-7 else loc
+                elif dist < radius:
+                    pts[k] = loc + (p - loc).normalized() * radius * 1.05
+        bad = sum(_inside(tree, p) for p in pts[1:-1])
+        print(f"CABLE {name}: {len(pts)} samples, {bad} inside a solid after projection")
     cu = bpy.data.curves.new(name, "CURVE")
     cu.dimensions = "3D"
     cu.bevel_depth = radius
     cu.bevel_resolution = 4
-    sp = cu.splines.new("BEZIER")
-    sp.bezier_points.add(len(points) - 1)
-    for bp, p in zip(sp.bezier_points, points):
-        bp.co = (p[0], p[1], max(p[2], radius) if p[2] >= 0 else p[2])  # rest on, not in, surfaces
-        bp.handle_left_type = bp.handle_right_type = "AUTO"
+    sp = cu.splines.new("POLY")
+    sp.points.add(len(pts) - 1)
+    for sp_pt, p in zip(sp.points, pts):
+        sp_pt.co = (p.x, p.y, p.z, 1.0)
     ob = bpy.data.objects.new(name, cu)
     ob.data.materials.append(_mat(name + "_rubber", rgb, 0.55))
     bpy.context.scene.collection.objects.link(ob)

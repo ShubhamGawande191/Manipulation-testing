@@ -125,3 +125,24 @@ Our hypotheses (deployment on the SO-101):
 - H3 (execution): the four execution details transfer to the SO-101 harness; check that our
   LeRobot deployment matches control period, initial gripper opening and chunk scheduling before
   blaming the sim.
+
+## 6. Long-tail, out-of-place objects and failure-seeking scenes (2026-12-15)
+- **MolmoSpaces-CommonSense** (arXiv 2610.41377, UW/Ai2): pi0.5, MolmoAct2 and DreamZero, zero-shot
+  in MuJoCo. Success falls by more than half as distractors near the target increase; the main
+  failure is acting on the wrong object; architectures fail on the *same* episodes (chi^2 = 264,
+  p < 1e-55), so they blame the shared fine-tuning data (DROID: only about 18 % of episodes have
+  4+ objects near the target, 95 % CI given). Critique: distractors are other household objects
+  in their usual setting, so clutter *count* and occlusion are tested, not out-of-context objects;
+  zero-shot only, no training on the cluttered scenes; DROID setup, not a small arm.
+- **FATE-VLA** (arXiv 2606.02307): a random-forest surrogate plus adaptive random testing finds
+  failures far faster than random sampling (GR00T-N1.6: 65 % vs 36 % failure rate among tested
+  scenes, 10 runs x 200 scenes). Critique: only the pose of one object out of 7 is searched, in
+  SimplerEnv; no distractors, lighting or novel objects; it finds failures, it does not fix them.
+- **Gap we can test cheaply:** neither separates *how many* objects are near the target from
+  *what* they are. Our question: does a small policy trained on clean or in-context clutter fail
+  more when the same footprint near the target is taken by an out-of-place object (sock, phone,
+  napkin, plastic bag) than by an ordinary kitchen object? Design: paired scenes (same seed,
+  layout and settled poses), swap only the class; success with n and 95 % CI, McNemar on pairs.
+  Strongest alternative: novelty is not the cause, and size, height, colour contrast or occlusion
+  of the target explain it; matched footprints and recording occlusion control for that.
+  Then a FATE-style surrogate over (class, mode, distance, occlusion) aims the search.

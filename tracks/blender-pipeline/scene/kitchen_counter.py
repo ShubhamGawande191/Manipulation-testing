@@ -1,6 +1,9 @@
 """One realistic kitchen counter with the SO-101, for the clutter/lighting study.
 
-blender -b --factory-startup -P kitchen_counter.py -- <arm.json> <out_dir> [samples]
+blender -b --factory-startup -P kitchen_counter.py -- <arm.json> <out_dir> [samples] [key=value ...]
+  stage=export   write <out_dir>/phys.json for settle.py and stop (no render)
+  poses=<file>   apply settled poses from settle.py before rendering
+  lt_seed=<int>, lt_k=<int>   long-tail objects (sock, phone, napkin, ...) in the workspace
 
 Layout is hand-authored the way a real counter is used (bottles and cans along the backsplash,
 fruit bowl, food on a board, products in groups), not uniformly random. Closed room so light
@@ -20,11 +23,14 @@ import bpy
 import mathutils
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import longtail  # noqa: E402
 import realism  # noqa: E402
 
 argv = sys.argv[sys.argv.index("--") + 1 :]
 ARM, OUT = argv[0], argv[1]
-SAMPLES = int(argv[2]) if len(argv) > 2 else 256
+SAMPLES = int(argv[2]) if len(argv) > 2 and "=" not in argv[2] else 256
+OPT = dict(a.split("=", 1) for a in argv[2:] if "=" in a)
+STAGE = OPT.get("stage", "render")
 PH = "/data/assets/polyhaven"
 R2 = "/data/datasets/r2s2r/objects"
 rng = random.Random(0)
@@ -134,16 +140,32 @@ def load_asset(kind, name, pick=None):
 placed = []  # (x, y, radius) footprints already on the counter
 
 
-def put(kind, name, x, y, yaw=None, z=0.0, check=True, pick=None):
+dynamic = []  # objects of interest: simulated in settle.py; everything else is static
+
+
+def put(kind, name, x, y, yaw=None, z=0.0, check=True, pick=None, dyn=False, search=0.0):
     """Place an asset with its footprint centred at (x, y), resting on height z."""
     root, meshes = load_asset(kind, name, pick)
     bpy.context.view_layer.update()
     lo, hi = bbox(meshes)  # footprint measured unrotated
     r = 0.5 * min(hi.x - lo.x, hi.y - lo.y) + 0.004  # inscribed circle: tight like a real counter
+    if dyn:  # simulated objects must not overlap anything: circumscribed circle
+        r = 0.5 * math.hypot(hi.x - lo.x, hi.y - lo.y) + 0.003
     root.rotation_euler.z = rng.uniform(0, 2 * math.pi) if yaw is None else yaw
     bpy.context.view_layer.update()
     lo, hi = bbox(meshes)
-    if check and any(math.hypot(x - px, y - py) < r + pr for px, py, pr in placed):
+
+    def clash(x, y):
+        return any(math.hypot(x - px, y - py) < r + pr for px, py, pr in placed)
+
+    if check and search > 0 and clash(x, y):  # look for the nearest free spot nearby
+        for k in range(1, 200):
+            d, a = search * k / 200, rng.uniform(0, 2 * math.pi)
+            cx, cy = x + d * math.cos(a), y + d * math.sin(a)
+            if not clash(cx, cy) and -0.05 < cx < BACK - r:
+                x, y = cx, cy
+                break
+    if check and clash(x, y):
         hits = [
             (round(px, 2), round(py, 2), round(pr, 3))
             for px, py, pr in placed
@@ -157,6 +179,8 @@ def put(kind, name, x, y, yaw=None, z=0.0, check=True, pick=None):
     root.location += mathutils.Vector((x - c.x, y - c.y, z - lo.z))
     if check:
         placed.append((x, y, r))
+    if dyn:
+        dynamic.append(root)
     return root
 
 
@@ -293,10 +317,131 @@ for name, x, y in [
     ("obj_000126", 0.05, 0.30),
     ("obj_000287", 0.13, 0.80),
 ]:
-    put("r2", name, x + rng.uniform(-0.02, 0.02), y + rng.uniform(-0.02, 0.02))
+    put(
+        "r2",
+        name,
+        x + rng.uniform(-0.02, 0.02),
+        y + rng.uniform(-0.02, 0.02),
+        dyn=True,
+        search=0.15,
+    )
 extra = json.load(open("/data/datasets/r2s2r/kitchen_selection.json"))["objects"]
 for name, (x, y) in zip(extra, [(0.30, -0.10), (0.36, 0.10), (0.15, 0.13), (0.25, 0.35)]):
-    put("r2", name, x, y)
+    put("r2", name, x, y, dyn=True, search=0.15)
+
+# ---------------- long tail: things nobody expects on the counter ----------------
+target = next(r for r in dynamic if r.name.startswith("r2_obj_000003"))
+bpy.context.view_layer.update()
+_lo, _hi = bbox([o for o in target.children_recursive if o.type == "MESH"])
+target_xy = ((_lo.x + _hi.x) / 2, (_lo.y + _hi.y) / 2)
+target_r = 0.5 * math.hypot(_hi.x - _lo.x, _hi.y - _lo.y)
+longtail_meta = []
+if int(OPT.get("lt_k", 0)) > 0:
+    tops = []
+    for r in dynamic:
+        lo_, hi_ = bbox([o for o in r.children_recursive if o.type == "MESH"])
+        if hi_.x > 0.05 and -0.38 < hi_.y and lo_.y < 0.42:
+            rad = 0.5 * math.hypot(hi_.x - lo_.x, hi_.y - lo_.y)
+            tops.append(((lo_.x + hi_.x) / 2, (lo_.y + hi_.y) / 2, hi_.z, rad, r.name))
+    arm_pts = [
+        tuple(bpy.data.objects[g["name"]].matrix_world @ mathutils.Vector(v))
+        for g in arm["geoms"]
+        for v in g["verts"][::7]
+    ]
+    for ob, meta in longtail.scatter(
+        random.Random(int(OPT.get("lt_seed", 0))),
+        int(OPT["lt_k"]),
+        region=(0.06, 0.42, -0.36, 0.40),
+        target=(*target_xy, target_r),
+        placed=placed,
+        tops=tops,
+        blockers=[p for p in arm_pts if p[2] < 0.25],
+    ):
+        dynamic.append(ob)
+        longtail_meta.append(meta)
+
+
+def _world_verts(objs, cap, seed=0):
+    """Evaluated world-space vertices of `objs`, randomly subsampled to at most `cap`."""
+    dg = bpy.context.evaluated_depsgraph_get()
+    vs = []
+    for o in objs:
+        if o.type != "MESH":
+            continue
+        ev = o.evaluated_get(dg)
+        me = ev.to_mesh()
+        vs += [tuple(o.matrix_world @ v.co) for v in me.vertices]
+        ev.to_mesh_clear()
+    if len(vs) >= 4:  # keep the convex-hull vertices: a random subsample shrinks the hull
+        import bmesh
+
+        bm = bmesh.new()
+        bv = [bm.verts.new(v) for v in vs]
+        res = bmesh.ops.convex_hull(bm, input=bv)
+        hull = {v for f in res["geom"] if isinstance(f, bmesh.types.BMFace) for v in f.verts}
+        vs = [tuple(v.co) for v in hull] or vs
+        bm.free()
+    if len(vs) > cap:
+        vs = random.Random(seed).sample(vs, cap)
+    return vs
+
+
+def _meshes(root):
+    return (
+        [root] if root.type == "MESH" else [o for o in root.children_recursive if o.type == "MESH"]
+    )
+
+
+if STAGE == "export":
+    bpy.context.view_layer.update()
+    dyn_meshes = {o for r in dynamic for o in _meshes(r)}
+    phys = {"static": [], "dynamic": []}
+    for o in bpy.data.objects:
+        if o.type == "MESH" and o not in dyn_meshes and len(o.data.vertices) >= 4:
+            vs = _world_verts([o], 600)
+            if max(v[2] for v in vs) > -0.06:  # only what is at or above the counter matters
+                phys["static"].append({"name": o.name, "verts": vs})
+    for r in dynamic:
+        ms = _meshes(r)
+        lo_, hi_ = bbox(ms)
+        c0 = [(a + b) / 2 for a, b in zip(lo_, hi_)]
+        vs = [[v[i] - c0[i] for i in range(3)] for v in _world_verts(ms, 1500)]
+        dens = r.get("density", 350)  # packaged groceries ~ 350 kg/m^3 of hull volume
+        phys["dynamic"].append({"name": r.name, "c0": c0, "verts": vs, "density": dens})
+    json.dump(phys, open(os.path.join(OUT, "phys.json"), "w"))
+    print("EXPORT", len(phys["static"]), "static,", len(phys["dynamic"]), "dynamic")
+    sys.exit(0)
+
+if "poses" in OPT:
+    poses = json.load(open(OPT["poses"]))
+    bpy.context.view_layer.update()  # matrix_world must reflect the last placements
+    for r in dynamic:
+        p = poses.get(r.name)
+        if p is None:
+            print("POSE missing", r.name)
+            continue
+        q = mathutils.Quaternion(p["quat_wxyz"])
+        M = (
+            mathutils.Matrix.Translation(p["pos"])
+            @ q.to_matrix().to_4x4()
+            @ mathutils.Matrix.Translation([-c for c in p["c0"]])
+        )
+        r.matrix_world = M @ r.matrix_world
+    bpy.context.view_layer.update()
+    for meta in longtail_meta:  # record where each object came to rest, not where it was dropped
+        vs = _world_verts(_meshes(bpy.data.objects[meta["name"]]), 10**6)  # evaluated (modifiers)
+        lo_ = mathutils.Vector([min(v[i] for v in vs) for i in range(3)])
+        hi_ = mathutils.Vector([max(v[i] for v in vs) for i in range(3)])
+        x_, y_ = (lo_.x + hi_.x) / 2, (lo_.y + hi_.y) / 2
+        meta["settled_xy"] = [round(x_, 3), round(y_, 3)]
+        meta["settled_z_bottom"] = round(lo_.z, 3)
+        meta["settled_dist_to_target"] = round(math.hypot(x_ - target_xy[0], y_ - target_xy[1]), 3)
+        meta["moved_in_settle_m"] = poses.get(meta["name"], {}).get("moved_m")
+json.dump(
+    {"target": {"name": target.name, "xy": target_xy}, "longtail": longtail_meta},
+    open(os.path.join(OUT, "scene_meta.json"), "w"),
+    indent=1,
+)
 
 # ---------------- real-world imperfections ----------------
 SKIP = ("water", "paper", "crumb", "cable", "dots")
@@ -316,11 +461,15 @@ realism.crumbs((0.44, -0.30), 0.05, 90, seed=3, rgb=(0.92, 0.91, 0.88), size=(0.
 realism.spill((0.17, -0.47), 0.045, seed=4)
 realism.towel((*towel_xy, 0), math.radians(12), ph_material("fabric_pattern_07"))
 realism.receipt((-0.02, 0.62), math.radians(30))
+obstacles = [bpy.data.objects["worktop"]] + [bpy.data.objects[g["name"]] for g in arm["geoms"]]
+obstacles += [bpy.data.objects[b["name"]] for b in arm.get("boxes", [])]
+obstacles += [o for r in dynamic for o in _meshes(r)]  # cables lie over objects, not through
+tree = realism.obstacle_tree(obstacles)
 motors = [g["pos"] for g in arm["geoms"] if "sts3215" in g["file"]]
 wrist = next((c["pos"] for c in arm.get("cameras", []) if c["name"] == "wrist_cam"), motors[-1])
 path = [wrist] + [(x, y + 0.028, z + 0.01) for x, y, z in motors[::-1][1:]]
 path += [(-0.06, 0.03, 0.015), (-0.09, 0.07, 0.002), (-0.118, 0.09, -0.01), (-0.13, 0.10, -0.40)]
-realism.cable(path, name="usb_wrist")
+realism.cable(path, name="usb_wrist", tree=tree)
 realism.cable(
     [
         (0.0, 0.133, 0.49),
@@ -332,11 +481,13 @@ realism.cable(
         (-0.13, 0.28, -0.40),
     ],
     name="usb_overview",
+    tree=tree,
 )
 realism.cable(
     [(-0.045, -0.02, 0.004), (-0.09, -0.07, 0.003), (-0.12, -0.10, -0.02), (-0.13, -0.11, -0.40)],
     radius=0.0028,
     name="power",
+    tree=tree,
 )
 
 # ---------------- light: sky + sun through the window, warm ceiling lamp ----------------
