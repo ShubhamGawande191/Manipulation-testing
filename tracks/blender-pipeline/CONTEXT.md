@@ -4,22 +4,45 @@ status: draft
 stage: 03_sim-experiment
 updated: 2026-12-15
 ---
-# blender-pipeline - which Blender jobs pay off in the SO-101 lab
+# blender-pipeline - photoreal re-renders of sim episodes, tuned with egocentric video
 
-One job: set up headless Blender (bpy) as a scripted tool and keep only the uses that beat what we
-already have (MuJoCo renderer, trimesh, Unreal).
+One job: render recorded sim episodes (MuJoCo / Newton / SuperDex states, fixed actions) photoreal
+in Blender Cycles, and find out whether this narrows the visual sim-to-real gap more than plain
+image augmentation does. Second use: demo videos. Other Blender uses (asset repair, collision
+shapes, USD conversion, deformable authoring) are side tools, kept only if a pipeline stage needs them.
 
-## Candidate uses (each is kept only after a test)
-| use | test that decides it | baseline |
-|---|---|---|
-| Asset authoring/repair: R2S2R-style whitebox from measured dimensions + photos, decimation, UV, origin/scale fixes | 5 bench objects modelled, size within 1 mm, pass the drop/settle gate | trimesh scripts |
-| Collision geometry: convex decomposition (V-HACD / CoACD export), primitive fitting | collision-to-visual p95 <= 2 mm on 20 R2S2R objects | CoACD alone |
-| Format bridge: USD <-> glTF/OBJ/STL for MJCF and Newton | 20 R2S2R USD objects loaded in MuJoCo with mass/size matching the catalogue | usd-core + own converter |
-| Photoreal re-render of sim episodes (Cycles, fixed states/actions): sim-to-real visual gap, blog/demo video | detector or policy trained on re-rendered vs MuJoCo frames, paired sim eval; real-image FID | MuJoCo renderer, Unreal path tracing |
-| Domain-randomised synthetic images with labels (masks, depth, poses) | segmentation/pose model on real bench images, n images, interval | none |
-| Real2sim video: Quest hand-tracking or camera poses replayed onto a rigged hand + objects | visual overlay error on recorded clips | none |
-| Deformables: cloth/soft preview and authoring for Newton (VBD/NeDO) scenes | towel mesh used in a Newton grasp scene | Newton cloth grid |
+## Claim and keep criterion
+- Claim: a policy trained on Blender re-renders of sim demos succeeds more often on the real bench
+  (or on held-out real frames, before any live run) than the same policy trained on MuJoCo renders
+  + the augmentation preset.
+- Keep if, paired on the same demos and seeds: real-frame action error (offline) or real success
+  improves with a 95 % interval excluding zero, at a render cost we can afford (< 2 s/frame/camera
+  on the 3060, or Colab). Remove otherwise.
 
-## Setup (pending approval of the download)
-- Blender LTS tarball from blender.org into `/data/tools/blender-<ver>`, driven by
-  `blender -b -P script.py`; or `bpy` from PyPI in its own venv. Scripts would live in `src/` only after a keep.
+## Pipeline
+1. Episode recorder: per step, body poses (arm links, gripper, objects) + camera intrinsics/extrinsics
+   from the twin (ChArUco calibrated) -> npz.
+2. Blender scene: SO-101 meshes from our MJCF, R2S2R/SimReady objects (USD import), table/bench;
+   lights and HDRI. Keyframe poses per step, render both cameras (Cycles OptiX, denoised).
+3. Egocentric video to improve the renders (the part to test):
+   - lighting: recover an environment map / light directions from head- or wrist-camera frames of the
+     real bench (Quest passthrough not used for display; camera or Quest tracking only);
+   - materials and textures: project real frames onto the table/bench meshes using the known camera
+     poses (texture baking), so the background matches the real room;
+   - camera model: real exposure, white balance, noise, blur and JPEG measured from the videos,
+     applied as post-process (links to the augmentation study below);
+   - measure the gap each step closes: real vs re-render on matched poses (LPIPS / FID on crops,
+     and a frozen policy encoder's feature distance).
+4. Train ACT / diffusion on re-rendered demos; compare against MuJoCo-render demos (paired).
+
+## Status (2026-12-15)
+- Blender 5.3.1 in `/data/tools/blender/` (sha256 verified). Headless `blender -b -P` works; Cycles
+  OptiX on the RTX 3060: 640x480, 64 samples + denoise, ~2 s/frame.
+- R2S2R USD import: 20 objects downloaded (hash-checked, `/data/datasets/r2s2r`). 12 render with
+  textures; 8 have Isaac MDL-only materials and render black -> need an MDL -> Principled conversion
+  (read base colour texture from the MDL shader inputs) or are skipped.
+
+## Next
+1. SO-101 + table + 3 objects scene from one recorded twin episode; render both cameras; side by side
+   with a real frame from the same pose.
+2. Gap metric baseline: real vs MuJoCo render vs Blender render vs Blender + real-texture projection.

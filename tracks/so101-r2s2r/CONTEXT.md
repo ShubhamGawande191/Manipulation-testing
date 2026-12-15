@@ -26,6 +26,16 @@ Hardware limits: Isaac Sim does not fit the 6 GB laptop GPU, so the data engine 
 not Isaac; R2S2R assets are USD with some Isaac-only materials (OmniGlass on 3 of the 338).
 The R2S2R dataset's `lerobot` folder holds no episodes yet (2026-12-15): demos must be generated.
 
+## Asset gate findings (2026-12-15)
+- 20 SO-101-sized R2S2R objects (7 paper-train + 13 others), hash-checked, in `/data/datasets/r2s2r`.
+- `simready-validate` 2026.10.0, Robotics-Prop v5.0.0: 0/20 pass. All 20 pass the rigid-body (PhysX)
+  and core checks; every blocking failure is catalogue bookkeeping (relative `./` texture paths,
+  thumbnail, metadata, forward axis, semantic labels, normals/extents). MuJoCo/Newton collider APIs
+  are optional and absent on all 20. So the validator does not test physical fitness: our own
+  drop/settle/grasp gate is still needed. Install note: `usd-core` comes only with
+  `simready-validate[usd]`, though the guide says it is pulled in.
+- Blender import: 12/20 render textured; 8/20 use Isaac MDL-only materials (render black outside Isaac).
+
 ## Review of R2S2R itself
 
 ## Claims (their Table 3-5, real robot, dual-arm AgileX PiPER, single-object pick into a basket)
