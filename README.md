@@ -352,6 +352,8 @@ redistributed here; renders in this repo contain them and are credited below.
   for the MiniLab track.
 
 **Tools**
+- [arjun988/blender-skills](https://github.com/arjun988/blender-skills) (MIT): ten of its Blender skills,
+  adapted for headless use, in `.claude/skills/blender-*` (licence in each folder).
 - [Station-Sciences/bot-crossing](https://github.com/Station-Sciences/bot-crossing) (MIT): the lab board
   integration (`integrations/bot-crossing/`).
 
