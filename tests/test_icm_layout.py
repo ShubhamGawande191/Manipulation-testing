@@ -21,6 +21,11 @@ def test_track_index_is_fresh():
     assert r.returncode == 0, r.stdout
 
 
+def test_no_rejected_draft_left():
+    r = _run("_tools/prune.py", "--check")
+    assert r.returncode == 0, r.stdout
+
+
 def test_every_stage_has_a_contract():
     stages = sorted((ROOT / "stages").iterdir())
     assert [s.name[:3] for s in stages] == ["01_", "02_", "03_", "04_", "05_"]

@@ -1,6 +1,6 @@
 ---
 track: <kebab-name>
-status: active   # active | waiting | done | archived
+status: draft   # draft | active | waiting | done | archived (new ideas start as draft: draft-verifier skill)
 stage: <NN_stage the track is in>
 updated: <YYYY-MM-DD>
 ---

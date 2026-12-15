@@ -81,6 +81,8 @@ What do you need?
 | [so101-robot-motion](../so101-robot-motion/SKILL.md) | before commanding the real arm (harness, teleop, accuracy runs) |
 | [so101-debugging](../so101-debugging/SKILL.md) | anything misbehaves: hardware, calibration, vision, sim, policy |
 | [so101-experiments](../so101-experiments/SKILL.md) | designing, running or reporting any experiment or sweep |
+| [draft-verifier](../draft-verifier/SKILL.md) | trying any new idea, paper, repo or solver: draft, test, keep or remove |
+| [repo-prune](../repo-prune/SKILL.md) | cleaning tracked clutter; after a `remove` verdict; before a push |
 
 ## Workspace search rules
 
