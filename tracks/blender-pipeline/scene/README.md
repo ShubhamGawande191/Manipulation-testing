@@ -30,3 +30,21 @@ from a real home yet, and objects rest on bounding boxes, not settled by physics
   and wipe marks, dried water spots and faint stains on the worktop, bread crumbs and sugar grains,
   a water spill, USB and power cables, a folded tea towel and a receipt.
 - About 1 min per robot view at 256 spp. No API cost. Objects still rest on bounding boxes.
+
+## Real-kitchen reference: EPIC-KITCHENS (6 kitchens, 1 frame per 10 s, 36 frames)
+Videos P02_106, P03_22, P07_13, P12_05, P15_12, P28_10 (about 1 min each), stored locally in
+`/data/datasets/epic_kitchens/` (CC BY-NC 4.0, never committed). Only summary numbers are kept here.
+
+| measure (8-bit grey level) | EPIC real kitchens | our 12 renders (3 scenes x 4 looks) |
+|---|---|---|
+| mean brightness per kitchen | 31.7 to 99.5 (spread 68) | 87 to 128 |
+| brightness, 5th to 95th percentile of frames | 27 to 113 | 87 to 128 |
+| warmth (mean R minus B) | +7 to +41 | +12 to +38 |
+
+Reading: our colour temperature range is about right, but we never render the dark end: one
+kitchen averages 32 (evening, one lamp). We need dim scenes, not only colour shifts. Caveats:
+GoPro auto-exposure and a head-mounted view differ from our fixed webcams; 6 kitchens and 36
+frames is a first reference, not a distribution.
+Seen in the frames and missing from our scene: speckled granite and laminate worktops, steel
+sinks and hobs, glossy black hobs with reflections, mess clustered where people work, hands and
+arms in view, motion blur.
