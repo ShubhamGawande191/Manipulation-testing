@@ -1,10 +1,56 @@
-# SO101 Robot Manipulation Lab
+# SO-101 Robot Manipulation Lab
 
-Testing various control methods on the **SO101 12V** robot arm — from basic calibration through ROS2 control to AI-agent-driven pick-and-place.
+Can a low-cost arm learn manipulation that survives a **real home**: cluttered counters, odd
+lighting, a sock where you would never expect one? This lab tests control methods and learned
+policies on the SO-101 (Feetech STS3215 servos), with a calibrated MuJoCo twin and photoreal
+Blender scenes generated from the robot's own cameras.
 
----
+**Task board (done / in progress / to do):** https://github.com/users/ShubhamGawande191/projects/10
 
-## Progress Tracker
+![Kitchen counter with the SO-101, long-tail objects and dirt](tracks/blender-pipeline/scene/kitchen_v3_longtail_room.jpg)
+
+## What we are building
+
+Most robot datasets are clean. Real homes are not, and that is where policies (and LLMs) fail.
+We generate **realistic, failure-seeking home scenes** seen exactly as the robot sees them, and
+test whether out-of-place objects break policies more than ordinary clutter does.
+
+| Overview camera (calibrated lens) | Wrist camera | 
+|---|---|
+| ![overview](tracks/blender-pipeline/scene/kitchen_v3_longtail_workspace_cam.jpg) | ![wrist](tracks/blender-pipeline/scene/kitchen_v3_longtail_wrist_cam.jpg) |
+
+### Paired scenes: out-of-place object vs ordinary object of the same size
+Each seed builds two versions of one scene: left with long-tail objects (sock, phone, napkin,
+plastic bag, pen, coins, hair tie), right with each swapped for an ordinary kitchen object of equal
+footprint and height. Layout and lighting (sun direction, lamps, sky, day / evening / night) vary
+per seed. A check rejects pairs whose objects settle differently or hide the target by different
+amounts, so a failure can be blamed on *what* the object is, not on how much it covers.
+
+![Six paired scenes](tracks/blender-pipeline/scene/batch_pairs_s3-s8.jpg)
+
+## Capabilities today
+
+| | What works | Details |
+|---|---|---|
+| **Scenes** | One-scene kitchen in Blender Cycles from free scanned assets (Poly Haven, R2S2R products); dirt, wear, crumbs, spills, cables; renders from the robot's calibrated cameras (~1 min per view, $0) | [scene README](tracks/blender-pipeline/scene/README.md) |
+| **Long tail** | Procedural out-of-place objects placed free, near the target or on top of things; per-scene metadata (class, placement, distance, target visibility per camera) | [longtail.py](tracks/blender-pipeline/scene/longtail.py) |
+| **Physics** | Objects of interest settle in MuJoCo as convex hulls, everything else static; guards for objects that fall off or tunnel | [settle.py](tracks/blender-pipeline/scene/settle.py) |
+| **Real lighting reference** | Brightness and colour statistics from 6 EPIC-KITCHENS kitchens; lighting presets calibrated to that range | [scene README](tracks/blender-pipeline/scene/README.md) |
+| **Digital twin** | MuJoCo twin of the bench (PincOpen gripper, calibrated wrist + overview cameras, joint offsets) | [runbook](docs/DIGITAL-TWIN-RUNBOOK.md) |
+| **Servo to policy** | Measured what the hobby servo does to learned behaviour: sag under gravity, direction-dependent stopping, a settle trim that halves fingertip error (10.5 → 4.9 mm) | [write-up](docs/blog/so101-servo-to-policy/README.md) |
+| **Sim reach policies** | PPO reach policies trained in MuJoCo, run zero-shot on the real arm (best: 20/20, median 0.42 cm) | [write-up](docs/blog/so101-servo-to-policy/README.md) |
+
+| Servo holds like a spring (sags under load) | Settle trim halves fingertip error |
+|---|---|
+| ![spring](docs/blog/so101-servo-to-policy/figs/02_servo_is_a_spring.png) | ![trim](docs/blog/so101-servo-to-policy/figs/06_settle_trim.png) |
+
+## How we work
+Literature first, then the cheapest experiment that answers the open question. Every result
+carries n and a 95 % interval, comparisons are paired on the same seeds, and negative results and
+our own bugs are reported (see the scene README for the bugs the physics check exposed).
+
+<details>
+<summary>Earlier progress log (setup and ROS2 route)</summary>
 
 ### Done
 
@@ -38,6 +84,8 @@ Testing various control methods on the **SO101 12V** robot arm — from basic ca
 
 - ⏸️ **Leader arm calibration** — motor ID 2 has a loose cable, needs physical fix
 - ❌ **OpenClaw/CMDOP agent** — abandoned in favor of ROS2 route; code, dependency and agent removed 2026-10-10 (security concerns)
+
+</details>
 
 ---
 
