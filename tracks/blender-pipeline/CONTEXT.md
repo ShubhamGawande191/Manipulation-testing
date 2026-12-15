@@ -22,7 +22,7 @@ No Isaac renderer.
 - **Infinigen Indoors** (princeton-vl/infinigen, BSD-3, 7.6k stars, active Dec 2026): procedural
   homes in Blender. Exporters: articulated assets to MJCF/URDF/USD (`spawn_sim_ready_asset.sh`: door,
   dishwasher, fridge, toaster, lamp); whole scenes to USD (static, tested in Isaac only, physics from
-  `solve_state.json`); new `examples/indoor_robotics/mjcf.py` (USD scene -> MJCF). Open issues: Blender
+  `solve_state.json`); new indoor_robotics MJCF example in their repo (USD scene -> MJCF). Open issues: Blender
   5.2 support (#510), exported USD looks worse than the Blender render (#475, #445).
 - **SceneSmith** (arXiv 2602.09153, MIT/TRI): agentic (VLM designer/critic) house scenes, 71 objects
   per room, 1.2 % collisions, 95.6 % static stability after Drake settling; generated assets
