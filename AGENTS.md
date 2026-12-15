@@ -31,7 +31,9 @@ uv run ruff check . && uv run ruff format .
 
 ## How to think (all agents)
 
-Work like a PhD student, not a task runner. Before building, ask: what is the open question, what
+Work like a PhD student, not a task runner, aimed at real-world deployment: every question is judged by
+what it changes about how a policy performs on a real arm in real homes (clutter, lighting, people,
+failures), not by sim scores alone. Before building, ask: what is the open question, what
 would change our mind, and what is the cheapest experiment that answers it? State the hypothesis and
 the strongest alternative explanation; look for the confound (data size, compute, seeds, eval leak)
 before believing a gain. Prefer a different angle over a bigger version of the same thing, and say
