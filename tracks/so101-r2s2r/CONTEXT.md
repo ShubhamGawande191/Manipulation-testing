@@ -70,6 +70,11 @@ The R2S2R dataset's `lerobot` folder holds no episodes yet (2026-12-15): demos m
 - The code-policy harness (contract + staged dev/sealed evaluation) for an SO-101 pick task in our
   MuJoCo twin, with Claude writing the policy.
 
+## Deployment checks to adopt from the paper (before any real trial)
+Control period identical in data and deployment; initial gripper opening identical to sim start;
+async chunk execution with overlap blending; velocity-headroom probe; staged release (shadow ->
+reduced speed -> normal). See `docs/LITERATURE-SIM2REAL.md` section 5.
+
 ## Next
 1. Asset path: 20 SO-101-graspable R2S2R objects -> `simready-validate` -> USD to MJCF -> drop/settle gate
    in the twin. Count how many survive, and why the rest fail.

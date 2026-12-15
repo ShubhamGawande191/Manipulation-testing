@@ -74,3 +74,54 @@ types the real SO-101 shows (WorldFailBench's failure-reason metric applied to a
 R2S2R: sim demos = teleop demos (58/60 vs 59/60); gains came from DR and the expert. Grounding
 Sim2Real: spatial DR + RL fine-tuning dominate. **Hypothesis**: on the SO-101, expert quality and
 spatial DR matter more than asset count; 20 good objects with a strong expert beat 300 with a weak one.
+
+## 5. InSpatio-R2S2R paper, read in full (arXiv 2612.21930, 2026-12-14), from a deployment view
+
+Setup: dual AgileX PiPER, 3 RealSense cameras, single-object pick into a basket, 22 training
+objects, 4,400 sim demos (Isaac Sim), pi0.5 (3.3B, pretrained), INTACT (18M, from scratch), and a
+coding-agent controller in MuJoCo. Intervals below are ours (Wilson 95 %); the paper gives none and
+uses one training seed per arm.
+
+| result | trials | interval |
+|---|---|---|
+| pi0.5 ID, full DR | 81/88 | [84, 96] |
+| pi0.5 ID, layout-only DR | 50/88 | [46, 67] |
+| pi0.5 lighting shift (disco ball), full DR | 39/44 | [76, 95] |
+| pi0.5 lighting shift, layout-only DR | 18/44 | [28, 56] |
+| INTACT lighting shift, full DR (same sim data) | 19/44 | [30, 58] |
+| pi0.5 on 6 objects, sim 1,200 vs teleop 180 | 58/60 vs 59/60 | [89, 99] vs [91, 100] |
+
+Their DR (Table 8): 30 % clean / 70 % randomised episodes; tabletop 161 and walls 116 Poly Haven PBR
+materials; five lighting presets (one with random RGB lights) in 80 %, strong one-sided light in 20 %;
+sensor only +-0.3 EV, per-channel gain 1 +- 0.035, noise sigma 1.25; camera intrinsics/extrinsics
+not randomised; physics: mass x0.8-1.25, friction x0.7-1.4, restitution 0-0.15.
+
+What the evidence does and does not show:
+- The lighting gain (18/44 -> 39/44) comes from adding physics *and* appearance randomisation
+  together, so lighting DR is not isolated; ID also rose (50/88 -> 81/88), so part of it is a
+  general gain.
+- The same sim data with the same DR gives INTACT (small, trained from scratch, plus Fourier
+  amplitude mixing, colour jitter and view masking) only 19/44 under the lighting shift. The robust
+  one is the large pretrained model. Rendered DR alone did not make a small policy lighting-robust.
+  The authors say pretraining, size and architecture are confounded.
+- One lighting shift (rotating disco ball, room lights on/off), 44 trials. Not daylight, lamps,
+  shadows from people, or reflections.
+- Sim vs teleop: a tie, at the ceiling (~97 %), on 6 objects; not powered to show a difference.
+- Their own limitation: dense clutter, contact-rich skills and other robots are not tested.
+- Most valuable for deployment: four execution details broke transfer and are now pre-start checks:
+  one control period from data to deployment, the initial gripper opening (sim start 100 mm must
+  match the real one), the chunk scheduler (async with linear overlap blending removed
+  chunk-boundary oscillation), and a velocity-headroom probe before motion. Also staged release:
+  shadow validation -> reduced speed (0.3 rad/s) -> normal.
+
+Our hypotheses (deployment on the SO-101):
+- H1 (lighting): for small policies we can run on the SO-101 (ACT, diffusion), lighting robustness
+  depends on the visual encoder's pretraining more than on rendered lighting DR. Test: ACT with a
+  frozen pretrained encoder (e.g. DINOv2/SigLIP) vs a ResNet trained from scratch, both on the same
+  relit Blender data, plus SmolVLA; real lighting shifts at the bench (lamp left/right, warm/cool,
+  daylight, dark room), paired layouts, >= 40 trials per arm.
+- H2 (clutter): R2S2R-style single-object policies degrade sharply with home clutter (their stated
+  untested limit). Measured in `tracks/home-clutter-eval`.
+- H3 (execution): the four execution details transfer to the SO-101 harness; check that our
+  LeRobot deployment matches control period, initial gripper opening and chunk scheduling before
+  blaming the sim.
