@@ -2,7 +2,7 @@
 track: minilab
 status: active
 stage: 03_sim-experiment
-updated: 2026-12-13
+updated: 2026-12-23
 ---
 # minilab - the arm plays an Arturia MiniLab 3, scored by MIDI
 
@@ -18,6 +18,8 @@ automatic ground-truth score.
 ## Current state
 - Twin: keys, faders and encoders emit `MidiEvent`s scored by the MIDI scorer. Every keyboard number is a
   draft while `measured: false` in `config/minilab.yaml`; do not quote sim results as predictions.
+- Live sound: `src/robot_manipulator/io/live_sound.py` plays the keyboard and logs its events for the
+  scorer. Tested with fake MIDI; not yet heard or timed on the desktop.
 - Waiting on the operator: caliper geometry, press force, MIDI sweep, pose capture (`.colony/tasks.yaml`, `minilab-*`).
 
 ## Next
