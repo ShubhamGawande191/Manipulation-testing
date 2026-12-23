@@ -46,6 +46,11 @@ Next is the real arm on the real keyboard: scripted planner with practice from M
 ACT, SmolVLA, ManiFlow, RL and sampling MPC compared on the same task, across servo gains and
 speeds ([plan](tracks/minilab/PLAN.md)).
 
+**On-Call, a notification remix** (simulation, draft keyboard geometry): the arm triggers pager, chat and
+call sounds, 58 of 58 notes on time at 120 bpm and 1 rad/s, over a backing track. The song is written for what
+the arm can do; on 10 misplaced keyboards it was clean on 9 after practice
+([notes](docs/LAB-NOTEBOOK.md), [song](config/songs/oncall.yaml)): `uv run minilab-sim video --song oncall --bpm 120`.
+
 ## Capabilities today
 
 | | What works | Details |

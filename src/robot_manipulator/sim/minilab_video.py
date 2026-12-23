@@ -241,6 +241,8 @@ def video(
             str(frames_path),
             "-i",
             str(wav),
+            "-vf",
+            "tpad=stop_mode=clone:stop_duration=3",  # hold the last frame while the sound rings out
             "-c:v",
             "libx264",
             "-pix_fmt",

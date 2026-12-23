@@ -113,7 +113,9 @@ def synth_kit(bpm: float) -> dict[str, np.ndarray]:
         "horn": _fade(horn, 0.08),
         "resolve": _fade(_place([(0.0, chord), (0.0, _bell(84, 2.5, 2))]), 0.2),
     }
-    return {k: x / np.abs(x).max() for k, x in kit.items()}
+    # A square wave at the same peak is about four times louder than a bell: turn the pager down.
+    gain = {"pager": 0.4}
+    return {k: gain.get(k, 1.0) * x / np.abs(x).max() for k, x in kit.items()}
 
 
 def read_wav(path: Path) -> np.ndarray:

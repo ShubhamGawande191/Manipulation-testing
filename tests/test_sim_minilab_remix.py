@@ -36,7 +36,7 @@ def test_sounds_start_when_the_keyboard_reports_them_and_unmapped_keys_are_silen
 def test_kit_is_finite_and_a_missing_sound_is_named():
     raw = rx.load_remix("oncall")
     for x in rx.kit_for(raw, raw["bpm"]).values():
-        assert np.isfinite(x).all() and np.abs(x).max() == pytest.approx(1)
+        assert np.isfinite(x).all() and 0.3 < np.abs(x).max() <= 1 + 1e-9
     with pytest.raises(ValueError, match="airhorn"):
         rx.kit_for({"keys": {"airhorn": "C4"}}, 120)
 
