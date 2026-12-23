@@ -112,7 +112,10 @@ def key_press_point(cfg: dict, key: Key, depth_frac: float = 0.0) -> np.ndarray:
     """Point on the key's top surface at its ``press_x``, in the base frame. ``depth_frac`` 0 is
     the key at rest, 1 is bottom-out (the surface drops as the key turns about its hinge)."""
     lever = key.press_x - cfg["keys"]["hinge_x"]
-    drop = lever * np.sin(depth_frac * key.travel)
+    # Intersect the rotated top plane with a vertical line at fixed keyboard x.
+    angle = depth_frac * key.travel
+    height = key.top_z - key.hinge_z
+    drop = lever * np.tan(angle) - height * (1 / np.cos(angle) - 1)
     return to_base(cfg, [key.press_x, key.y, key.top_z - drop])
 
 
