@@ -1,0 +1,512 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bench · SO-101 Assistant</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111519;color:#f4f6f7;font:15px/1.5 system-ui}
+main{width:min(1140px,94%);margin:auto}header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{height:80px;border-bottom:1px solid #34393e}strong{font-size:18px}small,output{font:12px monospace;letter-spacing:1px;color:#a6b0bd}
+em{color:#8defcc;font-style:normal}article{display:grid;grid-template-columns:1.9fr 1fr;gap:26px;margin:28px 0}
+aside,section{background:#1b2026;border:1px solid #333a42;border-radius:16px;padding:20px;min-width:0}
+button,textarea{font:inherit;color:inherit;border:1px solid #444d57;border-radius:9px;background:#282f38;padding:10px 14px}
+button{cursor:pointer}button:hover{border-color:#8defcc}button:disabled{opacity:.42;cursor:default}
+.primary{background:#91efca;color:#101a18;font-weight:650;width:100%}
+figure{margin:16px 0;position:relative;background:#101315;border-radius:9px;overflow:hidden}
+canvas{display:block;width:100%;cursor:crosshair}figure span{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;color:#acb5bf}
+nav{display:flex;gap:12px}nav button{flex:1;padding:7px;display:flex;align-items:center;gap:10px;font-size:14px}
+nav canvas{width:26%;border-radius:4px;background:#111519;cursor:pointer}
+[aria-pressed=true]{border-color:#8defcc}h1{font-size:25px;margin:12px 0 4px;letter-spacing:-.7px}
+p{color:#adb8c3;margin:6px 0 20px}textarea{width:100%;resize:vertical;margin:9px 0 16px;background:#13181e}
+label{font-weight:600}.step{padding:16px 0;border-top:1px solid #353d46}
+b{display:inline-grid;place-items:center;color:#121820;background:#91efca;border-radius:50%;width:26px;height:26px;margin-right:8px}
+.step+.step b{background:#a4bcff}aside .primary{margin:15px 0}#reset{padding:6px 12px;font-size:13px}
+@media(max-width:810px){article{grid-template-columns:1fr;margin:14px 0;gap:14px}section,aside{padding:12px}header{height:62px}nav button{gap:4px;font-size:12px}}
+
+#twin{margin-bottom:40px}#twin p{margin:12px 0}
+.actions{justify-content:flex-start;flex-wrap:wrap}
+#simulate:enabled{color:#111;background:#91efca}
+.layout{display:grid;grid-template-columns:3fr 2fr;gap:24px}
+#diagram{background:#101315;cursor:default;border-radius:10px;margin-bottom:12px}
+#joints .row{padding:7px 0;border-bottom:1px solid #34393e}
+#joints span{flex:1}#joints button{padding:4px 12px}
+@media(max-width:810px){.layout{grid-template-columns:1fr}}
+#axes span{flex:1;text-transform:capitalize}#axes .row{flex-wrap:wrap;padding:6px 0}#axes button{padding:5px 14px}#axes output{color:#91efca}
+#clip a{color:#91efca}
+</style>
+<main>
+<header><strong><em>◈</em> &nbsp; SO-101 Assistant</strong><small id="banner">LOCAL · NO MOTION</small></header>
+<button id="halt" hidden style="position:sticky;top:6px;z-index:5;width:100%;background:#a82036;font-weight:700">Stop motion · Holds torque</button>
+<article><section>
+<div class="row"><strong id="title">Camera</strong><small id="status" role="status">CONNECTING</small></div>
+<figure><canvas id="view" width="640" height="480" aria-label="Select object then destination"></canvas><span id="empty">Looking for cameras…</span></figure>
+<nav aria-label="Camera feeds"></nav>
+<div class="row" style="margin-top:12px"><button id="record">Record view</button><span id="clip" role="status"></span></div>
+<button id="cube" style="margin-top:14px">Find black cube</button>
+<p id="found" role="status">Checks the center of the live workspace image.</p>
+</section>
+<aside>
+<div class="row"><small>INSTRUCTION DRAFT</small><button id="reset">Reset</button></div>
+<h1>Pick and place</h1>
+<p id="guide" aria-live="polite">Select an object to freeze the view.</p>
+<div class="row"><button id="point">Point to select</button><label><input id="voice" type="checkbox"> Use voice</label></div>
+<p id="heard" role="status">Workspace only · Keep your hand out of view until tracking starts.</p>
+<label for="note">What should the arm do?</label>
+<textarea id="note" rows="3" maxlength="1000" placeholder="Put that thing here."></textarea>
+<div class="step row"><div><b>1</b> Object</div><output id="source">Select point</output></div>
+<div class="step row"><div><b>2</b> Destination</div><output id="target">Select point</output></div>
+<div class="step">
+<strong>Follower · 24 mm black cube</strong>
+<p>Mark the top center and an empty spot on the table. Clear the workspace before execution.</p>
+<button id="plan" disabled>Plan physical pick and place</button>
+<p id="transfer" role="status">Planning sends no motor commands.</p>
+<button class="primary" id="execute" hidden>Execute physical pick and place</button>
+</div>
+<label><input id="auto" type="checkbox"> Auto-simulate workspace selections</label>
+<button class="primary" id="save" disabled>Download draft ↓</button>
+<p>Includes the frozen image, pixel coordinates and your text. Stays on this device. No AI or arm commands are sent.</p>
+</aside></article>
+<section style="margin-bottom:20px">
+<div class="row"><strong>Physical follower · encoder check</strong><small id="mode">NO MOTION</small></div>
+<p id="feedback" role="status">Read the six servos to check a single target. This server cannot move the arm.</p>
+<button id="refresh">Read encoders</button>
+<p id="limits" role="alert" style="color:#ffb680"></p>
+<div id="axes"></div>
+</section>
+<details><summary>Optional simulation controls</summary><section id="twin">
+<div class="row"><strong>Agent controls</strong><small>MUJOCO · SIMULATION ONLY</small></div>
+<p>Test a 24 mm cube on an empty table. Camera markers set the cube and goal. The real scene and obstacles are excluded.</p>
+<div class="row actions"><button id="simulate" disabled>Simulate pick and place</button><button id="demo">Run sample transfer</button><button id="home">Reset pose</button></div>
+<p id="result" role="status">Select two Workspace points or run the sample.</p>
+<div class="layout"><div>
+<canvas id="diagram" width="640" height="320" aria-label="Simulated arm side and top views"></canvas>
+<div class="row"><button id="previous" disabled>Previous</button><output id="phase">—</output><button id="next" disabled>Next</button></div>
+</div><div><small>JOINT PREVIEW · 0.05 RAD STEPS</small><div id="joints"></div></div></div>
+</section></details></main>
+<script type="module">
+import {Hold,fingertip,listen,cue} from './pointing.mjs';
+const $ = id => document.getElementById(id);
+const view = $('view'), ctx = view.getContext('2d');
+const feeds = [];
+let lastSelection, busy=false, transferring=false, selection, prepared;
+function invalidate(){
+  prepared=null;
+  $('execute').hidden=true;
+  clearTimeout(planExpiry);
+}
+let planExpiry;
+async function transfer(run){
+  if(transferring || stopped || (run && !prepared))return;
+  const pair=points[1];
+  const command=run?{action:'execute',token:prepared}:{action:'plan',workspace_px:points};
+  invalidate();
+  transferring=true;
+  if(run) frozen=null;
+  render();
+  const result=$('transfer');
+  result.textContent=run?'Physical transfer requested. Keep clear.':'Checking marker reach and follower position…';
+  try{
+    const response=await fetch('/transfer',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(command)});
+    const data=await response.json();
+    if(stopped || pair!==points[1])return;
+    if(!response.ok)throw Error(data.error);
+    if(run){
+      result.textContent='Motion sequence finished. Verify the cube placement in the camera. Session ended with torque held.';
+      stopped=true;
+      return;
+    }
+    result.textContent=data.targets_mm.map(p=>'('+p.join(', ')+')').join(' → ')+' mm · '+
+      data.phases.join(' → ')+'. '+(data.live?'Supervised transfer. ':'Planning only. No live transfer session. ')+data.issues.join(' ');
+    if(data.token && !$('halt').hidden){
+      prepared=data.token;
+      $('execute').hidden=false;
+      planExpiry=setTimeout(()=>{invalidate();result.textContent='Plan expired. Plan again.'},30000);
+    }
+  }catch(error){
+    result.textContent=error.message+(run?' Inspect the arm. Torque may remain on.':'');
+  }finally{
+    transferring=false;
+    if(run){points=[];stopped=true;}
+    render();
+  }
+}
+$('plan').onclick=()=>transfer(false);
+$('execute').onclick=()=>transfer(true);
+let active, frozen, points = [], tracking=false, detector, reference, stopMic, pending, session=0;
+const hold=new Hold();
+function stopTracking(){
+  session++;
+  tracking=false;
+  stopMic?.();
+  stopMic=null;
+  reference=pending=null;
+  hold.update(null);
+  $('point').textContent='Point to select';
+  $('heard').textContent='Workspace only · Keep your hand out of view until tracking starts.';
+}
+function reset(){
+  $('found').textContent='Checks the center of the live workspace image.';
+  stopTracking();
+  points=[]; frozen=null; $('note').value=''; render();
+}
+$('point').onclick=async()=>{
+  if(tracking) return reset();
+  active=feeds[0];
+  if(!active.image) return render();
+  tracking=true;
+  const token=++session;
+  const current=()=>session===token;
+  $('point').textContent='Cancel';
+  render();
+  try{
+    if($('voice').checked){
+      $('heard').textContent='Loading offline speech · Allow microphone access when prompted.';
+      if(!window.Vosk) await new Promise((ok,fail)=>{
+        const script=document.createElement('script');
+        script.onload=ok;script.onerror=fail;script.src='/vosk.js';document.head.append(script);
+      });
+      if(!current()) return;
+      const stop=await listen((text,final)=>{
+        if(!current() || !text || !reference) return;
+        const word=cue(text);
+        if(word==='cancel'){if(final) reset();return;}
+        $('heard').textContent='Heard “'+text+'”';
+        if(word==='target' && !final) return;
+        if(word===(points.length?'target':'source')) pending=performance.now()+2400;
+      });
+      if(!current()) return stop();
+      stopMic=stop;
+    }
+    $('heard').textContent='Loading hand tracker…';
+    if(!detector){
+      const {FilesetResolver,HandLandmarker}=await import('/vision.mjs');
+      detector=await HandLandmarker.createFromOptions(await FilesetResolver.forVisionTasks('/wasm'),{
+        baseOptions:{modelAssetPath:'/hand.task'},numHands:2,runningMode:'VIDEO'
+      });
+    }
+    if(!current()) return;
+    if(!active.image) throw Error('Workspace unavailable');
+    reference=document.createElement('canvas');
+    reference.width=640;reference.height=480;
+    reference.getContext('2d').drawImage(active.image,0,0);
+    reference.selectedAt=new Date().toISOString();
+    $('heard').textContent=stopMic?'Listening locally · Say “cancel” to reset.':'Hold still for the ring to fill.';
+    render();
+  }catch(error){
+    if(current()){
+      reset();
+      $('heard').textContent='Could not start. Check model files and microphone permission. '+error.message;
+    }
+  }
+};
+function track(){
+  if(!tracking || !reference) return;
+  if(!active.image){reset();$('heard').textContent='Workspace disconnected. Start again.';return;}
+  const now=performance.now();
+  const point=fingertip(detector.detectForVideo(active.image,now).landmarks);
+  const fraction=hold.update(point,now);
+  if(!point) return;
+  const [x,y]=point;
+  const moved=!points.length || Math.hypot(x-points[0][0],y-points[0][1])>32;
+  ctx.beginPath();ctx.arc(x,y,5,0,2*Math.PI);ctx.fillStyle='white';ctx.fill();
+  ctx.beginPath();ctx.arc(x,y,17,-Math.PI/2,2*Math.PI*fraction-Math.PI/2);
+  ctx.strokeStyle=moved?'#91efca':'#ffb680';ctx.lineWidth=5;ctx.stroke();
+  if(!moved || fraction<1 || (stopMic && !(pending>now))) return;
+  points.push(point);
+  pending=null;
+  hold.update(null);
+  if(points.length===2){
+    frozen=reference;
+    if(stopMic && !$('note').value) $('note').value='Pick this up and place it here.';
+    stopTracking();
+    $('heard').textContent='Review both points against the starting frame.';
+  }
+  render();
+}
+window.addEventListener('pagehide',stopTracking);
+function render(){
+  if(selection!==points[1]){
+    selection=points[1];
+    invalidate();
+    if(!transferring && !stopped)$('transfer').textContent='Planning sends no motor commands.';
+  }
+  $('plan').disabled=transferring || stopped || active?.name!=='Workspace' || !frozen || points.length!==2;
+  $('reset').disabled=transferring;
+  const image = frozen || active?.image;
+  $('title').textContent = active?.name || 'Camera';
+  $('status').textContent = frozen ? 'FROZEN' : image ? '● LIVE' : 'OFFLINE';
+  $('empty').textContent = image ? '' : 'Waiting for a camera…';
+  ctx.clearRect(0,0,640,480);
+  if(image) ctx.drawImage(image,0,0);
+  points.forEach(([x,y],i)=>{
+    ctx.beginPath(); ctx.arc(x,y,13,0,Math.PI*2);
+    ctx.fillStyle = i ? '#a4bcff' : '#91efca'; ctx.fill();
+    ctx.strokeStyle='#101315';ctx.lineWidth=2;ctx.stroke();
+    ctx.fillStyle='#101315';ctx.font='bold 15px system-ui';ctx.textAlign='center';ctx.fillText(i+1,x,y+5);
+  });
+  for(const feed of feeds){
+    feed.button.setAttribute('aria-pressed',String(feed===active));
+    feed.button.disabled = transferring || !!frozen || tracking;
+  }
+  $('source').textContent = points[0]?.join(', ') || 'Select point';
+  $('target').textContent = points[1]?.join(', ') || 'Select point';
+  $('guide').textContent = ['Select an object to freeze the view.','Select where it should go.','Click again to adjust the destination, or reset to return to live video.'][points.length];
+  $('cube').disabled=transferring || tracking || !!frozen || !feeds[0].image;
+  $('point').disabled=transferring || !!frozen || (!tracking && !feeds[0].image);
+  $('voice').disabled=tracking || !!frozen;
+  if(tracking) $('guide').textContent=!reference?'Keep the table clear of hands.':
+    (points.length?'Move to the destination':'Hover your index fingertip over the object')+
+    (stopMic?(points.length?' and say “place it here”.':' and say “pick this up”.'):'. Curl your other fingers.');
+  $('simulate').disabled=busy || active?.name!=='Workspace' || points.length!==2;
+  if($('auto').checked && !$('simulate').disabled && lastSelection!==points[1]){
+    lastSelection=points[1];
+    $('simulate').click();
+  }
+  $('save').disabled = points.length !== 2;
+}
+async function poll(feed){
+  let image;
+  try {
+    const response = await fetch('/'+feed.name.toLowerCase()+'.jpg',{signal:AbortSignal.timeout(2500)});
+    if(response.status===200) image = await createImageBitmap(await response.blob());
+  } catch { /* Retry unplugged or unavailable feeds. */ }
+  feed.image?.close();
+  feed.image = image;
+  const thumb = feed.canvas.getContext('2d');
+  thumb.clearRect(0,0,160,120);
+  if(image) thumb.drawImage(image,0,0,160,120);
+  feed.label.textContent = feed.name + (image ? '' : ' · Offline');
+  if(!active && image) active=feed;
+  if(!frozen && (active===feed || feed===feeds[0])) render();
+  if(active===feed && tracking){
+    try{track()}catch(error){reset();$('heard').textContent=error.message}
+  }
+  setTimeout(()=>poll(feed),image ? 135 : 1200);
+}
+for(const name of ['Workspace','Wrist']){
+  const button = document.createElement('button');
+  button.innerHTML='<canvas width="160" height="120"></canvas><span></span>';
+  document.querySelector('nav').append(button);
+  const feed={name,button,canvas:button.firstChild,label:button.lastChild};
+  feeds.push(feed);
+  button.onclick=()=>{active=feed;render()};
+  poll(feed);
+}
+view.onclick = event=>{
+  if(transferring || tracking || (!frozen && !active?.image)) return;
+  if(!frozen){
+    frozen=document.createElement('canvas');
+    frozen.width=640; frozen.height=480;
+    frozen.getContext('2d').drawImage(view,0,0);
+    frozen.selectedAt=new Date().toISOString();
+  }
+  const rect=view.getBoundingClientRect();
+  points[Math.min(points.length,1)]=[Math.floor((event.clientX-rect.left)*640/rect.width),Math.floor((event.clientY-rect.top)*480/rect.height)];
+  render();
+};
+$('reset').onclick=reset;
+$('save').onclick=()=>{
+  const draft={version:1,mode:'draft',camera:active.name.toLowerCase(),selected_at:frozen.selectedAt,
+    instruction:$('note').value.trim() || 'Put that thing here.',size_px:[640,480],
+    object_px:points[0],destination_px:points[1],image:frozen.toDataURL('image/jpeg',.95)};
+  const link=document.createElement('a');
+  link.href=URL.createObjectURL(new Blob([JSON.stringify(draft)],{type:'application/json'}));
+  link.download='pick-place-'+Date.now()+'.json';link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+};
+render();
+let replay,step=0;
+$('auto').onchange=()=>{lastSelection=null;render()};
+function display(index){
+  step=index;
+  const f=replay.frames[index];
+  $('phase').textContent=(index+1)+' / '+replay.frames.length+' · '+f.label;
+  $('previous').disabled=busy || !index;
+  $('next').disabled=busy || index===replay.frames.length-1;
+  $('joints').replaceChildren();
+  replay.names.forEach((name,i)=>{
+    const row=document.createElement('div');
+    row.className='row';
+    const label=name.replaceAll('_',' ');
+    row.innerHTML='<span>'+label+'</span><output>'+f.q[i].toFixed(3)+'</output>';
+    for(const delta of [-.05,.05]){
+      const button=document.createElement('button');
+      button.textContent=delta<0?'−':'+';
+      button.setAttribute('aria-label',(delta<0?'Decrease ':'Increase ')+label);
+      button.disabled=busy;
+      button.onclick=()=>{
+        const pose=f.q.slice();
+        pose[i]+=delta;
+        simulate({pose});
+      };
+      row.append(button);
+    }
+    $('joints').append(row);
+  });
+  const c=$('diagram').getContext('2d');
+  c.clearRect(0,0,640,320);
+  for(const side of [true,false]){
+    const offset=side?0:320;
+    const project=([x,y,z])=>[offset+56+x*590,side?268-z*590:165-y*590];
+    c.save();c.beginPath();c.rect(offset,0,320,320);c.clip();
+    c.font='13px monospace';c.fillStyle='#a6b0bd';c.fillText(side?'SIDE · XZ':'TOP · XY',offset+16,24);
+    c.strokeStyle='#35404b';c.lineWidth=1;c.beginPath();
+    for(let i=0;i<320;i+=32){c.moveTo(offset+i,40);c.lineTo(offset+i,300);c.moveTo(offset,44+i);c.lineTo(offset+310,44+i)}
+    c.stroke();
+    if(side)c.fillRect(0,284,310,1);
+    if(replay.targets){
+      const [x,y]=project([...replay.targets[1],-.0155]);
+      c.strokeStyle='#a4bcff';c.lineWidth=2;c.strokeRect(x-11,y-11,22,22);
+    }
+    c.beginPath();c.moveTo(...project([0,0,0]));
+    for(const link of f.links)c.lineTo(...project(link));
+    c.lineWidth=7;c.strokeStyle='#91efca';c.stroke();
+    for(const link of f.links){c.beginPath();c.arc(...project(link),5,0,Math.PI*2);c.fill()}
+    if(f.cube){const [x,y]=project(f.cube);c.fillStyle='#ffb680';c.fillRect(x-7,y-7,14,14)}
+    c.restore();
+  }
+}
+async function simulate(command,origin='Joint preview'){
+  if(busy)return;
+  busy=true;
+  const markers=JSON.stringify(points);
+  $('result').textContent='Computing '+origin+'…';
+  $('simulate').disabled=$('demo').disabled=$('home').disabled=true;
+  if(replay)display(step);
+  try{
+    const response=await fetch('/simulate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(command)});
+    const data=await response.json();
+    if(!response.ok)throw Error(data.error);
+    if(origin==='Workspace' && markers!==JSON.stringify(points))throw Error('Markers changed. Run again.');
+    replay=data;step=data.frames.length-1;
+    $('result').textContent=data.targets?
+      origin+' · '+(data.placed?'Simulated placement succeeded':data.lifted?'Missed goal':'Lift failed')+' · '+data.error_mm+' mm final error · Replay with Previous and Next.':
+      'Joint preview only · No object dynamics in this pose.';
+  }catch(error){$('result').textContent=error.message+' Previous pose retained.'}
+  finally{
+    busy=false;
+    $('demo').disabled=$('home').disabled=false;
+    $('simulate').disabled=active?.name!=='Workspace' || points.length!==2;
+    if(replay)display(step);
+    if(frozen) render();
+  }
+}
+$('previous').onclick=()=>display(step-1);
+$('next').onclick=()=>display(step+1);
+$('simulate').onclick=()=>simulate({workspace_px:points},'Workspace');
+$('demo').onclick=()=>simulate({workspace_px:[[390,311],[482,297]]},'Sample');
+$('home').onclick=()=>simulate({pose:[0,-1.2,1.3,1,0,-1]});
+$('cube').onclick=async()=>{
+  const token=++session;
+  $('cube').disabled=true;
+  $('found').textContent='Checking camera…';
+  try {
+    const response=await fetch('/find-cube',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+    const data=await response.json();
+    if(!response.ok) throw Error(data.error);
+    const image=new Image();
+    image.src='data:image/jpeg;base64,'+data.jpeg;
+    await image.decode();
+    if(token!==session || frozen || tracking) return;
+    active=feeds[0];
+    frozen=document.createElement('canvas');
+    frozen.width=640; frozen.height=480;
+    frozen.getContext('2d').drawImage(image,0,0);
+    frozen.selectedAt=new Date().toISOString();
+    points=[data.point];
+    $('found').textContent='Check marker 1 on the cube, then select a destination.';
+  }catch(error){$('found').textContent=error.message}
+  finally{render()}
+};
+let recorder, stopped=false;
+$('record').onclick=()=>{
+  if(recorder?.state==='recording'){recorder.stop();return}
+  if(!active?.image && !frozen){$('clip').textContent='Wait for a camera frame.';return}
+  const chunks=[];
+  try{
+    const stream=view.captureStream(15);
+    recorder=new MediaRecorder(stream,{mimeType:'video/webm'});
+    recorder.ondataavailable=event=>{if(event.data.size)chunks.push(event.data)};
+    recorder.onstop=()=>{
+      stream.getTracks().forEach(t=>t.stop());
+      $('record').textContent='Record view';
+      const link=document.createElement('a');
+      link.href=URL.createObjectURL(new Blob(chunks,{type:'video/webm'}));
+      link.download='so101-'+Date.now()+'.webm';
+      link.textContent='Save recording';
+      $('clip').replaceChildren(link);
+      link.click();
+    };
+    recorder.start(1000);
+    $('record').textContent='Stop recording';
+    $('clip').textContent='Recording displayed view · No audio';
+  }catch(error){$('clip').textContent=error.message}
+};
+$('halt').onclick=async()=>{
+  stopped=true;
+  invalidate();
+  $('plan').disabled=true;
+  $('transfer').textContent='Stop requested. Check the arm.';
+  $('axes').replaceChildren();
+  $('refresh').disabled=true;
+  $('banner').textContent='Stop requested · Torque may remain on';
+  try{
+    const response=await fetch('/follower',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'stop'}),signal:AbortSignal.timeout(1500)});
+    if(!(await response.json()).stopped)throw Error();
+    $('banner').textContent='Stop latched · Torque remains on';
+  }catch{
+    $('banner').textContent='STOP UNCONFIRMED · Use physical stop';
+  }
+};
+
+let expiry;
+async function follower(command){
+  if(stopped)return;
+  clearTimeout(expiry);
+  $('limits').textContent='';
+  $('refresh').disabled=true;
+  $('axes').replaceChildren();
+  $('feedback').textContent='Reading follower encoders…';
+  try{
+    const response=await fetch('/follower',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(command)});
+    const data=await response.json();
+    if(!response.ok) throw Error(data.error);
+    if(stopped)return;
+    $('mode').textContent=data.dry_run?'DRY RUN · NO MOTION':'LIVE · PHYSICAL MOTION';
+    $('banner').textContent=$('mode').textContent;
+    $('feedback').textContent=(data.dry_run?'Measured from hardware. Targets are checked only. ':'Physical jog enabled. ')+
+      'Step '+data.step+' rad · Torque on '+data.torque.filter(Boolean).length+'/6 · '+new Date().toLocaleTimeString();
+    if(data.dry_run){
+      const index=data.names.indexOf(command.joint);
+      const message=index<0?'Encoder snapshot.':command.joint.replaceAll('_',' ')+
+        ' checked at '+data.target[index].toFixed(4)+' rad. No motor command sent.';
+      $('feedback').textContent=message+' Each check starts from the measured position. Torque on '+
+        data.torque.filter(Boolean).length+'/6.';
+      expiry=setTimeout(()=>{
+        $('axes').querySelectorAll('button').forEach(b=>b.disabled=true);
+        $('feedback').textContent='Snapshot expired. Read encoders to check another target. Motion disabled.';
+      },30000);
+    }
+    $('limits').textContent=data.issues?.length?'Motion blocked · '+data.issues.join(' · '):'';
+    data.names.forEach((joint,i)=>{
+      const row=document.createElement('div');
+      row.className='row step';
+      const name=document.createElement('span');
+      name.textContent=joint.replaceAll('_',' ');
+      const reading=document.createElement('output');
+      reading.textContent=data.measured[i].toFixed(4)+' rad';
+      if(command.joint===joint && data.target) reading.textContent+=' → target '+data.target[i].toFixed(4);
+      row.append(name,reading);
+      for(const direction of [-1,1]){
+        const btn=document.createElement('button');
+        btn.textContent=(data.dry_run?'Check ':'Move ')+(direction<0?'−':'+')+data.step;
+        btn.setAttribute('aria-label',(data.dry_run?'Check ':'Move ')+name.textContent+(direction<0?' minus':' plus'));
+        btn.disabled=!!data.issues?.length;
+        btn.onclick=()=>follower({joint,direction,token:data.token});
+        row.append(btn);
+      }
+      $('axes').append(row);
+    });
+  }catch(error){$('feedback').textContent=error.message+' Refresh before continuing.'}
+  finally{$('refresh').disabled=stopped}
+}
+$('refresh').onclick=()=>follower({action:'read'});
+</script></html>

@@ -7,6 +7,7 @@
 | [augment-ablation](augment-ablation/CONTEXT.md) | draft | 03_sim-experiment | 2026-12-15 | which image augmentations help a policy, which do not |
 | [blender-pipeline](blender-pipeline/CONTEXT.md) | draft | 03_sim-experiment | 2026-12-15 | Blender as the scene source for MuJoCo, Newton and SuperDex (home scenes) |
 | [colab-train](colab-train/CONTEXT.md) | draft | 03_sim-experiment | 2026-12-23 | use Colab compute credits for training only |
+| [embodied-assistant](embodied-assistant/CONTEXT.md) | active | 01_bench-check | 2026-12-17 | specify pick and place targets in a camera view |
 | [harness-sim2real](harness-sim2real/CONTEXT.md) | active | 02_twin-calibration | 2026-12-13 | one runtime for skills over fake, sim and real backends |
 | [home-clutter-eval](home-clutter-eval/CONTEXT.md) | draft | 03_sim-experiment | 2026-12-15 | how do SO-101 policies fail in cluttered real homes, and can sim predict it? |
 | [minilab](minilab/CONTEXT.md) | active | 03_sim-experiment | 2026-12-23 | the arm plays an Arturia MiniLab 3, scored by MIDI |
