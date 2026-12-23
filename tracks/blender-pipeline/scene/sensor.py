@@ -1,6 +1,6 @@
 """Apply a real camera's calibrated lens model to a Blender pinhole render.
 
-python -I sensor.py <render.png> <intrinsics.yaml> <out.png> [margin]
+python -I sensor.py <render.png> <intrinsics.yaml> <out.png> [margin] [labels.npz]
 
 The render is pinhole with focal fy (from the intrinsics) and `margin` times the output size, its
 principal point in the centre. For every output pixel we undo the calibrated distortion
@@ -10,6 +10,7 @@ noise, white balance and compression belong to the augmentation study, not here.
 """
 
 import sys
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -34,3 +35,26 @@ outside = (map_x < 0) | (map_x > W - 1) | (map_y < 0) | (map_y > H - 1)
 res = cv2.remap(img, map_x, map_y, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT)
 cv2.imwrite(out, res)
 print(f"{out}: {w}x{h}, {100 * outside.mean():.2f}% of pixels outside the render margin")
+
+# Use the same coordinates as RGB, but never average across a depth or object edge.
+if len(sys.argv) > 5:
+    with np.load(sys.argv[5]) as labels:
+        if labels["depth_m"].shape != (H, W) or labels["object_id"].shape != (H, W):
+            raise ValueError("Geometry and RGB dimensions differ")
+        if abs(float(labels["focal_px"]) - f_r) > 0.1:
+            raise ValueError("Geometry focal length differs from camera calibration")
+        ix, iy = np.rint(map_x).astype(int), np.rint(map_y).astype(int)
+        ix[outside] = iy[outside] = 0
+        depth = labels["depth_m"][iy, ix]
+        ids = labels["object_id"][iy, ix]
+        depth[outside] = np.nan
+        ids[outside] = 0
+        np.savez_compressed(
+            Path(out).with_suffix(".npz"),
+            depth_m=depth,
+            object_id=ids,
+            names=labels["names"],
+            camera=labels["camera"],
+            K=K,
+            dist=dist,
+        )
