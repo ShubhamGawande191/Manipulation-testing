@@ -103,7 +103,7 @@ def test_camera_bracket_points_away_from_base_at_rest(model):
     adr = joint_qpos_adr(model, JOINTS)
     d.qpos[adr[:5]] = np.deg2rad([-3.3, -108.0, 96.6, 87.9, -84.8])
     mujoco.mj_forward(model, d)
-    assert d.geom("camera_lens").xpos[0] > d.body("pinc_base").xpos[0] + 0.05
+    assert d.geom("camera_tray").xpos[0] > d.body("pinc_base").xpos[0] + 0.05
 
 
 def test_training_gripper_hold_matches_joint_map_and_model():
