@@ -23,7 +23,11 @@ carry the fast rhythm, and a search over all orders of the sounds picks the keys
   (`tracks/minilab/issues/002`).
 - Sounds are synthesised and only imitate kinds of alert. The alerts follow the arm's MIDI; the beat and
   pad are a backing track on the clock.
-- `minilab-sim remix-compose` asks Gemini for an arrangement and sends timing faults back to it.
+- `minilab-sim remix-compose` asks Gemini for an arrangement and sends timing faults back to it. One reply so
+  far (`gemini-4-helium`, low thinking, n = 1, no feedback round): good structure (build, drop, resolve), but
+  61 beats instead of 64 and 7 moves too fast for the arm. Played on the twin: 49/56 on time, no extra
+  notes. Whether feedback repairs it is untested: the free tier allows 20 requests a day, and rate-limit
+  probing used them up. Our bug: the retry code slept on "retry in 15 h"; it now stops with the error.
 
 **Colab runner (draft track `colab-train`).** Checked on a CPU with the real `lerobot-train` 0.7.1: stop on a time budget, resume
 and checkpoint copies work. Not yet run on Colab. Our bug on the way: checkpoints already dropped from Drive

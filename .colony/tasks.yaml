@@ -387,7 +387,7 @@ tasks:
     title: Gemini composes a remix under the arm's time budget; compare with the hand-written one
     owner: agent
     status: waiting
-    detail: '`uv run minilab-sim remix-compose`. Needs the Gemini API key.'
+    detail: '`uv run minilab-sim remix-compose` (gemini-4-helium). Free tier: 20 requests a day; next 5 songs with up to 4 tries each.'
     updated: 2026-12-23
   - id: colab-first-run
     title: Ten-minute Colab run to measure install time, copy time and units per hour

@@ -74,3 +74,18 @@ def test_compose_sends_faults_back_until_the_arm_can_play_it():
     assert [bool(f) for f in got["faults_per_try"]] == [True, True, False]
     assert "fax" in prompts[1] and "the move needs" in prompts[2]
     assert got["song"]["notes"] == [["chat", 2.0], ["horn", 2.0]]
+
+
+def test_a_spent_daily_quota_fails_at_once_instead_of_sleeping(monkeypatch):
+    import io
+    import urllib.error
+    import urllib.request
+
+    def refuse(req, timeout):
+        body = io.BytesIO(b'{"error": {"details": [{"retryDelay": "55712s"}]}}')
+        raise urllib.error.HTTPError(req.full_url, 429, "quota", {}, body)
+
+    monkeypatch.setattr(urllib.request, "urlopen", refuse)
+    monkeypatch.setattr(rx.time, "sleep", lambda s: pytest.fail(f"slept {s} s"))
+    with pytest.raises(RuntimeError, match="429"):
+        rx.ask_gemini("x", "m")

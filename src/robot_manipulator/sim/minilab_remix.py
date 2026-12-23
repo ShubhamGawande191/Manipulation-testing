@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import itertools
 import json
+import re
 import time
 import wave
 from pathlib import Path
@@ -373,12 +374,14 @@ SCHEMA = {
 def ask_gemini(prompt: str, model: str) -> dict:
     """One structured request. The key comes from GEMINI_API_KEY, or from a proxy that adds it."""
     import os
+    import urllib.error
     import urllib.request
 
     body = {
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {
-            "responseFormat": {"text": {"mimeType": "APPLICATION_JSON", "schema": SCHEMA}}
+            "responseFormat": {"text": {"mimeType": "APPLICATION_JSON", "schema": SCHEMA}},
+            "thinkingConfig": {"thinkingLevel": "low"},  # the default can take minutes
         },
     }
     req = urllib.request.Request(
@@ -389,8 +392,19 @@ def ask_gemini(prompt: str, model: str) -> dict:
             "x-goog-api-key": os.environ.get("GEMINI_API_KEY", "set-by-proxy"),
         },
     )
-    with urllib.request.urlopen(req, timeout=180) as r:
-        reply = json.load(r)
+    for wait in (2, 5, 10, None):
+        try:
+            with urllib.request.urlopen(req, timeout=90) as r:
+                reply = json.load(r)
+            break
+        except urllib.error.HTTPError as e:
+            text = e.read().decode(errors="replace")
+            # The free tier allows 5 requests a minute and 20 a day; the reply says when to retry.
+            asked = re.search(r'"retryDelay": "(\d+)', text)
+            delay = int(asked[1]) + 1 if asked else wait
+            if wait is None or e.code not in (429, 500, 503) or delay > 90:
+                raise RuntimeError(f"Gemini {model}: {e.code} {text[:600]}") from e
+            time.sleep(delay)
     return json.loads(reply["candidates"][0]["content"]["parts"][-1]["text"])
 
 
@@ -423,7 +437,7 @@ def remix_compose(
     beats: float = 64.0,
     max_vel: float = 1.0,
     tries: int = 4,
-    model: str = "gemini-3.8-flash",
+    model: str = "gemini-4-helium",
     out: Path | None = None,
 ) -> None:
     """Gemini writes an arrangement; faults against the arm's limits go back to it."""
