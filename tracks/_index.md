@@ -6,9 +6,10 @@
 | [agentic-curation](agentic-curation/CONTEXT.md) | draft | 03_sim-experiment | 2026-12-15 | can a coding agent close the expert-to-policy gap on an SO-101 sim task |
 | [augment-ablation](augment-ablation/CONTEXT.md) | draft | 03_sim-experiment | 2026-12-15 | which image augmentations help a policy, which do not |
 | [blender-pipeline](blender-pipeline/CONTEXT.md) | draft | 03_sim-experiment | 2026-12-15 | Blender as the scene source for MuJoCo, Newton and SuperDex (home scenes) |
+| [colab-train](colab-train/CONTEXT.md) | draft | 03_sim-experiment | 2026-12-23 | use Colab compute credits for training only |
 | [harness-sim2real](harness-sim2real/CONTEXT.md) | active | 02_twin-calibration | 2026-12-13 | one runtime for skills over fake, sim and real backends |
 | [home-clutter-eval](home-clutter-eval/CONTEXT.md) | draft | 03_sim-experiment | 2026-12-15 | how do SO-101 policies fail in cluttered real homes, and can sim predict it? |
-| [minilab](minilab/CONTEXT.md) | active | 03_sim-experiment | 2026-12-13 | the arm plays an Arturia MiniLab 3, scored by MIDI |
+| [minilab](minilab/CONTEXT.md) | active | 03_sim-experiment | 2026-12-23 | the arm plays an Arturia MiniLab 3, scored by MIDI |
 | [multi-sim](multi-sim/CONTEXT.md) | active | 03_sim-experiment | 2026-12-13 | train, generate data and evaluate across several simulators |
 | [nedo-solver](nedo-solver/CONTEXT.md) | draft | 03_sim-experiment | 2026-12-15 | is NeDO a faster deformable solver than VBD for our cloth / soft scenes |
 | [rig-autoreset](rig-autoreset/CONTEXT.md) | waiting | 03_sim-experiment | 2026-12-13 | pick from the tray, drop into the cylinder, learn on the real arm |

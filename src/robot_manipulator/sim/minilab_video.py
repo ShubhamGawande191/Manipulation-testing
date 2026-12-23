@@ -25,6 +25,7 @@ os.environ.setdefault("MUJOCO_GL", "egl")
 import mujoco  # noqa: E402
 import numpy as np  # noqa: E402
 import typer  # noqa: E402
+import yaml  # noqa: E402
 
 from robot_manipulator.io.midi import NOTE_OFF, NOTE_ON, MidiEvent  # noqa: E402
 from robot_manipulator.sim import minilab as ml  # noqa: E402
@@ -32,6 +33,8 @@ from robot_manipulator.sim.minilab_melody import (  # noqa: E402
     MelodyParams,
     MelodyPlayer,
     load_song,
+    note_number,
+    song_path,
 )
 from robot_manipulator.sim.minilab_press import REPO, app, make_backend  # noqa: E402
 
@@ -77,7 +80,7 @@ def write_wav(path: Path, x: np.ndarray, sr: int = SR) -> None:
 _NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 
 
-def _panel(t: float, sched, played, w: int, h: int, caption: str, window: float = 4.0):
+def _panel(t: float, sched, played, w: int, h: int, caption: str, window: float = 4.0, names=None):
     """Piano roll under the views: one row per song note, scheduled notes as grey bars, played
     notes as coloured ticks; the white line is now."""
     from PIL import Image, ImageDraw
@@ -93,7 +96,8 @@ def _panel(t: float, sched, played, w: int, h: int, caption: str, window: float 
 
     for k, n in enumerate(reversed(notes)):
         y = top + k * rh
-        dr.text((8, y), f"{_NAMES[n % 12]}{n // 12 - 1}", fill=(200, 200, 200))
+        label = (names or {}).get(n, f"{_NAMES[n % 12]}{n // 12 - 1}")
+        dr.text((8, y), label, fill=(200, 200, 200))
         for tt, m in sched:
             if m == n and x0 - 20 < px(tt) < w:
                 dr.rectangle([max(px(tt), x0), y + 1, px(tt) + 18, y + rh - 3], fill=(90, 90, 98))
@@ -125,6 +129,8 @@ def video(
 ) -> None:
     """Render the final practised performance as an MP4 with sound."""
     cfg, sng = ml.load_config(), load_song(song)
+    raw = yaml.safe_load(song_path(song).read_text())
+    is_remix = "keys" in raw
     player = MelodyPlayer(cfg, sng, bpm, MelodyParams(max_vel=max_vel or None))
     hist = player.practise(practice)
     typer.echo(f"practised {practice} passes: last {hist[-1].summary()}")
@@ -155,8 +161,14 @@ def video(
     over.azimuth, over.elevation, over.distance = 300.0, -42.0, 0.62
     caption = (
         f"{sng.title}: SO-101 twin, {bpm:g} bpm, joint speed cap {max_vel:g} rad/s, "
-        f"after {practice} practice passes. Sound = the MIDI the simulated keyboard emitted."
+        f"after {practice} practice passes. "
+        + (
+            "Alerts = the arm's MIDI; beat and pad = clocked backing track."
+            if is_remix
+            else "Sound = the MIDI the simulated keyboard emitted."
+        )
     )
+    names = {note_number(k): s for s, k in raw["keys"].items()} if is_remix else None
 
     tmp = Path(tempfile.mkdtemp(prefix="minilab_video_"))
     frames_path = tmp / "frames.rgb"
@@ -183,7 +195,9 @@ def video(
                 renderer.update_scene(d, cam)
                 views.append(renderer.render().copy())
             played = [(e.t, e.number, colour(e)) for e in emitter.log.events if e.kind == NOTE_ON]
-            img = np.vstack([np.hstack(views), _panel(d.time, sched, played, width, ph, caption)])
+            img = np.vstack(
+                [np.hstack(views), _panel(d.time, sched, played, width, ph, caption, names=names)]
+            )
             fh.write(img.tobytes())
             n_frames[0] += 1
             next_frame[0] += 1.0 / fps
@@ -199,7 +213,12 @@ def video(
     renderer.close()
 
     wav = tmp / "sound.wav"
-    write_wav(wav, synth(events, duration))
+    if is_remix:
+        from robot_manipulator.sim.minilab_remix import soundtrack
+
+        write_wav(wav, soundtrack(raw, sng, bpm, events, duration, player.pp.lead_in_s))
+    else:
+        write_wav(wav, synth(events, duration))
     out = out or REPO / "runs" / "minilab_sim" / time.strftime(
         f"video-{song}-{bpm:g}bpm-{max_vel:g}rads-%Y%m%d-%H%M%S.mp4"
     )

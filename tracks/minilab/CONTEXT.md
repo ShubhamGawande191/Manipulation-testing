@@ -2,7 +2,7 @@
 track: minilab
 status: active
 stage: 03_sim-experiment
-updated: 2026-12-13
+updated: 2026-12-23
 ---
 # minilab - the arm plays an Arturia MiniLab 3, scored by MIDI
 
@@ -19,6 +19,9 @@ automatic ground-truth score.
 - Twin: keys, faders and encoders emit `MidiEvent`s scored by the MIDI scorer. Every keyboard number is a
   draft while `measured: false` in `config/minilab.yaml`; do not quote sim results as predictions.
 - Waiting on the operator: caliper geometry, press force, MIDI sweep, pose capture (`.colony/tasks.yaml`, `minilab-*`).
+
+- Songs: Jingle Bells and the remix On-Call (`config/songs/`). On-Call is clean at 120 bpm and 1 rad/s in the
+  twin; `spacing_study.py` and `issues/002-silent-neighbours.md` say why its sounds sit on neighbouring keys.
 
 ## Next
 1. Measurements into `config/minilab.yaml`, rerun `uv run minilab-sim suite` (stage 03).

@@ -1,0 +1,72 @@
+# On-Call: an original 16-bar track for one robot finger and a pile of work notifications.
+# Each entry is [sound, length in beats]; `keys` says which MiniLab key triggers which sound
+# (chosen by `minilab-sim remix-layout`). Sounds are synthesised in sim/minilab_remix.py: they
+# imitate the kinds of alert, they are not recordings of any product's sounds.
+title: On-Call (notification remix)
+bpm: 120
+drop_beat: 32  # kick, clap and bass of the backing come in here
+keys: {mail: C3, knock: D3, chat: E3, pager: F3, call: G3, horn: A3, resolve: B3}
+notes:
+  # quiet morning
+  - [chat, 2]
+  - [chat, 2]
+  - [chat, 1]
+  - [chat, 1]
+  - [knock, 2]
+  - [chat, 2]
+  - [knock, 1]
+  - [knock, 1]
+  - [mail, 2]
+  - [chat, 1]
+  - [knock, 1]
+  # the first page
+  - [pager, 0.5]
+  - [pager, 0.5]
+  - [pager, 1]
+  - [chat, 2]
+  - [pager, 0.5]
+  - [pager, 0.5]
+  - [pager, 1]
+  - [chat, 1]
+  - [knock, 1]
+  - [mail, 1]
+  - [chat, 1]
+  - [knock, 1]
+  - [chat, 1]
+  - [pager, 0.5]
+  - [pager, 0.5]
+  - [pager, 0.5]
+  - [pager, 0.5]
+  - [pager, 2]
+  # everyone joins the call (drop)
+  - [call, 2]
+  - [pager, 0.5]
+  - [pager, 0.5]
+  - [pager, 1]
+  - [call, 2]
+  - [knock, 1]
+  - [chat, 1]
+  - [call, 2]
+  - [pager, 0.5]
+  - [pager, 0.5]
+  - [pager, 1]
+  - [call, 1]
+  - [horn, 1]
+  - [horn, 2]
+  # incident storm
+  - [call, 1]
+  - [call, 1]
+  - [pager, 0.5]
+  - [pager, 0.5]
+  - [pager, 1]
+  - [chat, 1]
+  - [mail, 1]
+  - [chat, 1]
+  - [knock, 1]
+  - [pager, 0.5]
+  - [pager, 0.5]
+  - [pager, 0.5]
+  - [pager, 0.5]
+  - [pager, 2]
+  # resolved
+  - [resolve, 4]

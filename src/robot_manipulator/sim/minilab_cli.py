@@ -6,6 +6,7 @@ from robot_manipulator.sim import (  # noqa: F401  (register commands)
     minilab_audit,
     minilab_cc,
     minilab_melody,
+    minilab_remix,
     minilab_video,
 )
 from robot_manipulator.sim.minilab_press import app

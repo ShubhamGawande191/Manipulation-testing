@@ -65,12 +65,16 @@ class Song:
         return lead_in_s + np.r_[0.0, np.cumsum(dur)[:-1]], dur
 
 
+def song_path(name: str) -> Path:
+    return Path(name) if name.endswith(".yaml") else SONGS / f"{name}.yaml"
+
+
 def load_song(name: str) -> Song:
-    path = Path(name) if name.endswith(".yaml") else SONGS / f"{name}.yaml"
-    raw = yaml.safe_load(path.read_text())
+    raw = yaml.safe_load(song_path(name).read_text())
+    keys = raw.get("keys", {})  # a remix names sounds; `keys` says which key triggers each
     return Song(
         raw["title"],
-        tuple(note_number(n) for n, _ in raw["notes"]),
+        tuple(note_number(keys.get(n, n)) for n, _ in raw["notes"]),
         tuple(float(b) for _, b in raw["notes"]),
     )
 

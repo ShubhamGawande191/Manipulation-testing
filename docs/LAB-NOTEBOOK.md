@@ -4,6 +4,31 @@ Dated entries: what we tried, what came out (with n and intervals), what was wro
 decided what we did. This is the raw material for the blog posts; the runbook holds the procedures,
 `.colony/tasks.yaml` holds what's next. Negative results and our own mistakes go in here too.
 
+## 2026-12-23
+
+**On-Call, a notification remix: compose for the arm instead of speeding the arm up. Same caveat: the
+keyboard geometry is an unmeasured draft.** One finger at 1 rad/s needs about 0.1 s to repeat a key, 0.30-0.38 s
+to reach the next white key and 0.43-0.59 s for two keys away. So each key triggers a sound, repeats
+carry the fast rhythm, and a search over all orders of the sounds picks the keys.
+
+- Result: `config/songs/oncall.yaml`, 58 notes, plays 58/58 on time with no extra note at 1 rad/s on the
+  nominal keyboard at every tempo tried from 100 to 132 bpm (one practised play each, keys picked per tempo). Jingle Bells at the
+  same cap is clean at 60 bpm and not at 120.
+  The song has more repeats, so this compares songs, not controllers.
+- The time budget (`plunge + hold + rise + slide`) predicted where notes come late: the first draft had 4
+  transitions over budget at 100 bpm and lost 4 notes; with them rewritten there are none.
+- On 10 misplaced keyboards (2 mm, 1 deg) at 120 bpm, 1 rad/s: 8/10 clean on the first play, 9/10 after 3
+  practice passes (Wilson 95 % 0.60-0.98), 580/580 on time.
+- Rejected idea: silent keys between the sounds, so a graze is not heard. Worse on every pose
+  (`tracks/minilab/issues/002`).
+- Sounds are synthesised and only imitate kinds of alert. The alerts follow the arm's MIDI; the beat and
+  pad are a backing track on the clock.
+- `minilab-sim remix-compose` asks Gemini for an arrangement and sends timing faults back to it.
+
+**Colab runner (draft track `colab-train`).** Checked on a CPU with the real `lerobot-train` 0.7.1: stop on a time budget, resume
+and checkpoint copies work. Not yet run on Colab. Our bug on the way: checkpoints already dropped from Drive
+were copied again on every pass; now only newer ones are.
+
 ## 2026-12-15
 
 **MiniLab Jingle Bells on the twin: speed, keyboard placement, and a practice bug. Same caveat as

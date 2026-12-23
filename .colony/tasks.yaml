@@ -374,6 +374,27 @@ tasks:
       Tests in tests/test_sim_minilab_melody.py; video via `minilab-sim video`. LAB-NOTEBOOK 2026-12-15.
     link: docs/LAB-NOTEBOOK.md
     updated: 2026-12-15
+  - id: minilab-oncall
+    title: On-Call notification remix on the twin
+    owner: agent
+    status: done
+    detail: >-
+      58/58 clean at 120 bpm and 1 rad/s, 9/10 clean on misplaced keyboards after practice (draft
+      geometry). `uv run minilab-sim video --song oncall --bpm 120`. Next: the real keyboard.
+    link: docs/LAB-NOTEBOOK.md
+    updated: 2026-12-23
+  - id: minilab-gemini-compose
+    title: Gemini composes a remix under the arm's time budget; compare with the hand-written one
+    owner: agent
+    status: waiting
+    detail: '`uv run minilab-sim remix-compose`. Needs the Gemini API key.'
+    updated: 2026-12-23
+  - id: colab-first-run
+    title: Ten-minute Colab run to measure install time, copy time and units per hour
+    owner: you
+    status: todo
+    detail: Pack a dataset, upload the folder to Drive, run train.ipynb. tracks/colab-train/CONTEXT.md.
+    updated: 2026-12-23
   - id: minilab-warp-port
     title: Port the MiniLab env to Playground/Warp; check CPU vs GPU on a fixed rollout first
     owner: agent
