@@ -361,3 +361,32 @@ At about 8-9 mm per axis, perfect location is worth as much as the best grip was
 the larger errors). So the answer turns on one number we have not measured: the real camera's error on the table.
 
 **Pipeline lesson:** any "best of K" oracle needs a control with K tries of the same action, or luck is read as headroom.
+
+## Smarter grip: level jaws, flat edges, a second look. Gate written before the run
+
+The user chose this over measuring the camera. No learning involved. Developed only on the 20 shapes already used up
+(seeds 43000-43099); the test uses eight new ones (`FRESH2`: key, tee, zigzag, tri, mushroom, pear, drum, handle), frozen in
+the commit that adds this text. The only thing run on them so far is a check that they rest on the table.
+
+**What single episodes showed first**
+1. *The planner tilted the wrist for no reason.* It asked for one tool angle at the table and at the 90 mm hover. Straight
+   down is reachable at the table almost everywhere, at the hover it is not. A tilted wrist puts one fingertip 12-16 mm
+   above the other, so a 14 mm marker passes under it (0 of 6 in every arm). Now it approaches tilted and straightens.
+2. *The jaw encoder cannot tell a thin object from nothing.* With a marker in the jaws it read -0.05 to -0.12 rad, empty -0.05.
+   A second-look rule based on it let go of markers it was holding (5 of 6). Now the photo decides.
+3. The camera error is one offset per episode, the same in both photos. A fresh random error per photo would have made the
+   second look better for free.
+
+**Arms:** `script`; `level` (straighten the wrist); `level + flat grip` (slide a pad pair over the outline, take the flattest
+opposite edges, may grip off centre); `level + second look` (up to 3 tries, new photo after each); `level + blind retry` (up to
+3 tries, only the jaw encoder, no new photo); `level + flat + second look`.
+
+`bench.py twice --n 200 --seed 61000`, paired, 4 mm camera error, rigid fingers, one object.
+- **Main question:** does the full version beat the script by at least 10 points, p < 0.05?
+- **Each part is kept** if it adds at least 5 points with Holm-corrected p < 0.05: level over script, flat over level, second look over
+  level. The photo is worth its time only if it also beats the blind retry.
+- **What it decides:** with the full version at 90 % or more, single objects on a clear table leave too little for learning, and
+  the next scene is clutter. Below 80 %, the failures are looked at as a learning problem.
+- **My prediction:** level helps most, flat grip adds a little, second look adds under 5 points because most misses repeat.
+- **Strongest alternative for a gain:** the rule was fitted to the development shapes. That is what the new set tests.
+- Development, for reference: script 81, level 86, + flat 93, + flat + second look 95 of 100.

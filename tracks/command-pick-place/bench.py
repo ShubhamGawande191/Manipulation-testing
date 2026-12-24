@@ -22,7 +22,7 @@ import numpy as np
 from robot_manipulator.eval.stats import fmt_rate, mcnemar_p
 from robot_manipulator.harness.backend import SimBackend
 from robot_manipulator.ik.analytic import AnalyticIK
-from robot_manipulator.rig.scripted import best_pitch, grip_opening, roll_for
+from robot_manipulator.rig.scripted import PITCHES, best_pitch, grip_opening, roll_for
 from robot_manipulator.sim.envs.reach import HOME_ARM
 from robot_manipulator.sim.model import ASSET_DIR, JOINTS, apply_joint_couplings, joint_ranges
 from robot_manipulator.sim.randomize import DRConfig
@@ -94,6 +94,38 @@ FRESH = {
     ),
 }
 
+# Second clean set, frozen 2026-12-24 before any run on it, for the smarter-grip test.
+_TRI = [
+    _part(
+        G.mjGEOM_BOX, 0.024, 0.006, 0.01,
+        at=(-0.0139 * np.sin(a), 0.0139 * np.cos(a), 0),
+        quat=(np.cos(a / 2), 0, 0, np.sin(a / 2)),
+    )
+    for a in (0, 2 * np.pi / 3, 4 * np.pi / 3)
+]  # fmt: skip
+FRESH2 = {
+    "key": (
+        [_part(CAN, 0.015, 0.004, at=(-0.02, 0, 0)), box(0.022, 0.005, 0.004, at=(0.012, 0, 0))],
+        0.02,
+    ),
+    "tee": ([box(0.03, 0.006, 0.008), box(0.006, 0.02, 0.008, at=(0, -0.026, 0))], 0.03),
+    "zigzag": (
+        [box(0.018, 0.009, 0.01, at=(x, -0.75 * x, 0)) for x in (-0.012, 0.012)],
+        0.035,
+    ),
+    "tri": (_TRI, 0.03),
+    "mushroom": (
+        [_part(CAN, 0.009, 0.014), _part(EGG, 0.021, 0.021, 0.011, at=(0, 0, 0.018))],
+        0.03,
+    ),
+    "pear": ([_part(BALL, 0.019), _part(BALL, 0.012, at=(0.024, 0, -0.007))], 0.04),
+    "drum": ([_part(CAN, 0.022, 0.014)], 0.05),
+    "handle": (
+        [_part(PILL, 0.009, 0.026, quat=LYING), box(0.006, 0.016, 0.009, at=(0.024, 0, 0))],
+        0.035,
+    ),
+}
+
 
 def make_model(objects: dict, timestep: float) -> mujoco.MjModel:
     spec = mujoco.MjSpec.from_file(str(ASSET_DIR / "scene_bench.xml"))
@@ -102,7 +134,7 @@ def make_model(objects: dict, timestep: float) -> mujoco.MjModel:
             g.contype = g.conaffinity = 0
     for i, (name, (parts, mass)) in enumerate(objects.items()):
         b = spec.worldbody.add_body(
-            name=name, pos=[1.0 + 0.2 * i, 1, -0.44]
+            name=name, pos=[1.0 + 0.2 * (i % 8), 1 + 0.2 * (i // 8), -0.44]
         )  # parked on the room floor
         b.add_freejoint(name=name)
         for kind, size, at, quat in parts:
@@ -124,7 +156,7 @@ def make_model(objects: dict, timestep: float) -> mujoco.MjModel:
 
 @dataclass(frozen=True)
 class Cfg:
-    objects: str = "seen"  # seen | held_out | fresh | one object's name
+    objects: str = "seen"  # seen | held_out | fresh | fresh2 | dev | one object's name
     clutter: int = 0  # distractors
     see: str = "truth"  # truth | centre | mask+height | mask | click
     noise: float = 0.0  # m, extra detection error (sd per axis)
@@ -140,6 +172,10 @@ class Cfg:
     squeeze: float = 0.25  # rad commanded past the stalled jaw; None closes with full force
     friction: tuple = (0.5, 1.0)  # finger on object, assumed: measure it on the real fingers
     grasp: str = "script"  # script | oracle: best of TRIES | retry: script's grasp, TRIES jitters
+    level: bool = False  # straighten the wrist on the way down: hover and grasp pitch may differ
+    pick: str = "side"  # side: across the short side | flat: flattest pair of outline edges
+    looks: int = 1  # attempts within one episode; misses are noticed from the jaw encoder
+    again: str = "photo"  # between attempts: photo (new estimate, checks the result) | blind
 
 
 class Abort(Exception):
@@ -149,10 +185,14 @@ class Abort(Exception):
 class Bench:
     def __init__(self, cfg: Cfg):
         self.cfg = cfg
-        pool = {**SEEN, **HELD_OUT, **FRESH}
-        self.objects = {"seen": SEEN, "held_out": HELD_OUT, "fresh": FRESH}.get(cfg.objects) or {
-            cfg.objects: pool[cfg.objects]
-        }
+        pool = {**SEEN, **HELD_OUT, **FRESH, **FRESH2}
+        self.objects = {
+            "seen": SEEN,
+            "held_out": HELD_OUT,
+            "fresh": FRESH,
+            "fresh2": FRESH2,
+            "dev": {**SEEN, **HELD_OUT, **FRESH},
+        }.get(cfg.objects) or {cfg.objects: pool[cfg.objects]}
         self.m = make_model(self.objects, cfg.timestep)
         dr = DRConfig(enabled=cfg.dr, joint_bias=0.01, link_mass=(1.0, 1.0))
         self.be = SimBackend(model=self.m, dr=dr)
@@ -204,6 +244,8 @@ class Bench:
         # separate streams, so changing one factor leaves the other draws alone
         layout, phys, self.see_rng = (np.random.default_rng([seed, k]) for k in range(3))
         self.be.rng = np.random.default_rng([seed, 9])
+        # calibration error: one offset per episode, the same in every photo
+        self.cam_err = self.see_rng.normal(0, 1, 2) * c.noise
         self.home = np.r_[HOME_ARM, 0.0]
         self.home[0] = 1.2  # out of the camera's view of the reach box
         self.be.reset(self.home)
@@ -295,8 +337,10 @@ class Bench:
             est["angle"] = np.radians(ang + (90 if w < h else 0))
         if c.see == "centre":  # true centre and height, outline still from the image
             box = cv2.minAreaRect((1000 * pts[:, :2]).astype(np.float32))
+            xy = xy + np.array(box[0]) / 1000 - est["xy"]
             est["xy"] = np.array(box[0]) / 1000
-        est["xy"] = est["xy"] + self.see_rng.normal(0, 1, 2) * c.noise
+        est["xy"] = est["xy"] + self.cam_err
+        est["pts"] = xy + self.cam_err
         est["height"] = height
         return est
 
@@ -349,9 +393,17 @@ class Bench:
         return np.r_[q[:5], self.cmd[5]]
 
     def line(self, p, pitch, roll):
-        a = self.fk.tip(self.cmd)
+        a, (ph, ro) = self.fk.tip(self.cmd), self.att
         for s in np.linspace(0, 1, max(2, int(np.linalg.norm(p - a) / 0.004)))[1:]:
-            self.joints(self.solve(a + s * (p - a), pitch, roll))
+            tool = ph + s * (pitch - ph), ro + s * (roll - ro)
+            self.joints(self.solve(a + s * (p - a), *tool))
+        self.att = pitch, roll
+
+    def go(self, p, pitch, roll):
+        """Joint-space move to a hover point, then hold still."""
+        self.joints(self.solve(p, pitch, roll))
+        self.att = pitch, roll
+        self.settle(p, pitch, roll)
 
     def settle(self, goal, pitch, roll):
         """Hold until still; with `trim`, integrate the encoder tip error into the command."""
@@ -398,7 +450,7 @@ class Bench:
         return [d.geom_xpos[g] + v @ d.geom_xmat[g].reshape(3, 3).T - tip for g, v in self._f]
 
     def plan(self, xy, height, theta, short):
-        """(pitch, roll, tip point, finger height difference) for a grasp centred on xy.
+        """(pitch, roll, tip point, finger height difference, hover tilt) for a grasp at xy.
 
         aim="pads": the fingertips swing up as they close, so the height comes from their lowest
         point over the whole closing motion, just above the table (higher only on tall objects)."""
@@ -407,10 +459,11 @@ class Bench:
         level = 0.0
         for _ in range(3 if pads else 1):
             up = np.r_[p[:2], TABLE + HOVER]
-            pitch = best_pitch(self, p, also=(up,))
+            also = () if self.cfg.level else (up,)
+            pitch = best_pitch(self, p, also=also)
             if pitch is None:
                 raise Abort("no_ik")
-            roll = -np.pi / 2 if theta is None else roll_for(self, p, pitch, theta, also=(up,))
+            roll = -np.pi / 2 if theta is None else roll_for(self, p, pitch, theta, also=also)
             if roll is None:
                 raise Abort("no_ik")
             if pads:
@@ -423,11 +476,27 @@ class Bench:
                 low = min(x[:, 2].min() for g in (-1.78, shut) for x in self.fingers(q, g))
                 z = TABLE + max(0.0025, height / 2 - 0.008) - low
                 p = np.r_[xy - ((ends[0] + ends[1]) / 2)[:2], z]
-        return pitch, roll, p, level
+        hover = self.hover(p, theta, roll) if self.cfg.level else (pitch, roll)
+        return pitch, roll, p, level, hover
+
+    def hover(self, p, theta, roll):
+        """Steepest (pitch, roll) above p with the same jaw direction, without a wrist flip."""
+        up = np.r_[p[:2], TABLE + HOVER]
+        for ph in PITCHES:
+            if theta is None:
+                ok = self.ik.solve(up, ph, roll, margin=0.05) is not None
+                best = roll if ok else None
+            else:
+                best = roll_for(self, up, ph, theta)
+            if best is not None and abs(best - roll) < 1.0:
+                return ph, best
+        raise Abort("no_ik")
 
     def grasp(self, e):
         """The script's plan, or with ``self.turn`` a grasp turned and raised by that much."""
         if self.turn is None:
+            if self.cfg.pick == "flat":
+                return self.flat_grasp(e, self.skip)
             return self.script_grasp(e)
         turn, up = self.turn
         t = e["angle"] + np.pi / 2 + turn
@@ -435,6 +504,61 @@ class Bench:
         plan = self.plan(e["xy"], e["height"], t, min(width, 0.06))
         plan[2][2] += up
         return (*plan, t)
+
+    def flat_grips(self, e):
+        """Grips ranked by how flat the outline is where the two pads touch it.
+
+        A pad pair 24 mm wide (22 mm fingertips and some margin) slides over the outline: every
+        10 deg, up to 25 mm off centre. The cost (mm) is the mean gap between each pad and the
+        outline, plus a little for gripping off centre and for wide grips. Returns
+        (cost, closing direction, grip centre, width)."""
+        rel, out = e["pts"] - e["xy"], []
+        for t in np.radians(np.arange(0, 180, 10)):
+            a = rel @ [np.cos(t), np.sin(t)]  # along the closing direction
+            b = rel @ [-np.sin(t), np.cos(t)]  # along the pads
+            for off in np.arange(-0.025, 0.026, 0.005):
+                cells = np.floor((b - off + 0.012) / 0.004).astype(int)
+                edge = [(a[cells == i].max(), a[cells == i].min()) for i in range(6) if i in cells]
+                if len(edge) < 3:
+                    continue
+                hi, lo = np.array(edge).T
+                w = hi.max() - lo.min()
+                if w > 0.056:
+                    continue
+                gap = (hi.max() - hi).mean() + (lo - lo.min()).mean() + 0.002 * (6 - len(edge))
+                cost = 1000 * (gap + 0.15 * abs(off) + 0.1 * max(0, w - 0.04))
+                mid = (hi.max() + lo.min()) / 2
+                at = e["xy"] + mid * np.array([np.cos(t), np.sin(t)])
+                out.append((cost, t, at + off * np.array([-np.sin(t), np.cos(t)]), w))
+        return sorted(out, key=lambda x: x[0])
+
+    def flat_grasp(self, e, skip=0):
+        """Best reachable flat grip; ``skip`` leaves out that many clearly different better ones."""
+        kept, plans = [], []
+        for cost, t, at, w in self.flat_grips(e):
+            if any(
+                abs((t - u + np.pi / 2) % np.pi - np.pi / 2) < np.radians(25)
+                and np.linalg.norm(at - v) < 0.012
+                for u, v in kept
+            ):
+                continue
+            try:
+                plan = self.plan(at, e["height"], t, w)
+            except Abort:
+                continue
+            kept.append((t, at))
+            plans.append((cost + 500 * plan[3], (*plan, t, at)))  # level fingers count too
+            if len(plans) == 4:
+                break
+        if not plans:
+            return self.script_grasp(e)
+        plans.sort(key=lambda x: x[0])
+        return plans[min(skip, len(plans) - 1)][1]
+
+    def jaw_yaw(self, a):
+        f = self.fingers(self.solve(a[2], a[0], a[1]), -1.2)
+        d = f[1].mean(0) - f[0].mean(0)
+        return np.arctan2(d[1], d[0])
 
     def script_grasp(self, e):
         """Best plan over the allowed jaw directions: across the short side, or either side when
@@ -459,7 +583,7 @@ class Bench:
         """One seed. The oracle replays the same seed (same physics, same estimate) per grasp."""
         row, first = None, None
         for k in range(1 if self.cfg.grasp == "script" else TRIES):
-            self.turn, self.jitter = None, np.zeros(3)
+            self.turn, self.jitter, self.skip = None, np.zeros(3), 0
             if k and self.cfg.grasp == "oracle":
                 self.turn = (np.pi / 4 * (k % 4), 0.006 * (k // 4))
             elif k:
@@ -481,10 +605,14 @@ class Bench:
             row["loc_mm"] = round(1000 * float(np.linalg.norm(e["xy"] - [tx / 1000, ty / 1000])), 1)
             row["height_mm"] = round(1000 * float(e["height"] - true[:, 2].max() + TABLE), 1)
             e["xy"], e["angle"] = e["xy"] + self.jitter[:2], e["angle"] + self.jitter[2]
-            self.transfer(e)
+            if self.cfg.looks > 1:
+                self.keep_trying(e, row)
+            else:
+                self.transfer(e)
             row["end"] = "placed"
         except Abort as err:
             row["end"] = str(err)
+        row["sim_s"] = round(self.d.time, 1)
         x = self.points(self.target)
         self.d.qvel[:] = 0
         row["place_mm"] = round(
@@ -497,7 +625,37 @@ class Bench:
             row["end"] = "misplaced"
         return row
 
+    def keep_trying(self, e, row):
+        """Up to ``looks`` transfers, using only what the robot can measure."""
+        for k in range(self.cfg.looks):
+            self.skip, row["used"] = k, k + 1
+            try:
+                self.transfer(e)
+                err = None
+            except Abort as x:
+                err = x
+                if str(x) == "unstable":
+                    raise
+            if k + 1 == self.cfg.looks or (err is None and self.cfg.again == "blind"):
+                break
+            self.joints(np.r_[self.cmd[:5], -1.2])  # let go, move out of the camera's view
+            self.joints(np.r_[self.home[:5], -1.2])
+            for _ in range(20):
+                self.tick(self.cmd)
+            if self.cfg.again == "photo":
+                e = self.perceive()
+                if np.linalg.norm(e["xy"] - self.goal) < 0.02:
+                    break
+        p = self.points(self.target)
+        there = np.linalg.norm(self.pos(self.target)[:2] - self.goal) < 0.02
+        if err is not None and not (there and p[:, 2].min() < TABLE + 0.01):
+            raise err
+
     def lifted(self, dz=0.03):
+        if self.cfg.looks > 1 and self.cfg.again == "photo":
+            return True  # the jaw reads the same empty or on a thin object: let the photo decide
+        if self.cfg.looks > 1:  # no ground truth: jaws that closed on nothing read about -0.05
+            return self.be.read()["q"][5] < -0.12
         return self.pos(self.target)[2] > self.z0 + dz
 
     def transfer(self, e):
@@ -505,32 +663,38 @@ class Bench:
         wide = -1.78 if c.opening == "wide" else grip_opening(e["short"])[0]
         a = self.grasp(e)
         try:
-            b = self.plan(self.goal, e["height"], a[4] if c.align else None, e["short"])
+            b = self.plan(self.goal, e["height"], a[5] if c.align else None, e["short"])
         except Abort:  # the object's final yaw is not part of the command: any reachable one
             b = self.plan(self.goal, e["height"], None, e["short"])
+        if len(a) > 6:  # gripped off centre: bring the object's centre, not the grip, to the goal
+            turn = self.jaw_yaw(b) - self.jaw_yaw(a)
+            off = np.array([[np.cos(turn), -np.sin(turn)], [np.sin(turn), np.cos(turn)]])
+            goal = self.goal + off @ (a[6] - e["xy"])
+            try:
+                b = self.plan(goal, e["height"], a[5], e["short"])
+            except Abort:
+                b = self.plan(goal, e["height"], None, e["short"])
         b[2][2] += 0.003
         up, over = np.zeros(3), np.zeros(3)
         up[2], over[2] = TABLE + HOVER - a[2][2], TABLE + HOVER - b[2][2]
         self.grip(wide)
-        self.joints(self.solve(a[2] + up, a[0], a[1]))
-        self.settle(a[2] + up, a[0], a[1])
+        self.go(a[2] + up, *a[4])
         self.line(a[2], a[0], a[1])
         shift = self.settle(a[2], a[0], a[1])
         self.close()
-        self.line(a[2] + up + shift, a[0], a[1])
-        self.settle(a[2] + up, a[0], a[1])
+        self.line(a[2] + up + shift, *a[4])
+        self.settle(a[2] + up, *a[4])
         if not self.lifted():
             raise Abort("not_grasped")
-        self.joints(self.solve(b[2] + over, b[0], b[1]))
-        self.settle(b[2] + over, b[0], b[1])
+        self.go(b[2] + over, *b[4])
         if not self.lifted():
             raise Abort("dropped")
         self.line(b[2], b[0], b[1])
         self.settle(b[2], b[0], b[1])
         # open past the width we hold: a fixed opening kept wide objects in the jaws
         self.grip(max(-1.78, min(-1.2, self.be.read()["q"][5] - 0.5)))
-        self.line(b[2] + over, b[0], b[1])
-        self.settle(b[2] + over, b[0], b[1])
+        self.line(b[2] + over, *b[4])
+        self.settle(b[2] + over, *b[4])
 
 
 # ---------------------------------------------------------------------- studies
@@ -574,6 +738,16 @@ LADDER = {
     "+ retries only (luck)": replace(EYES, grasp="retry"),
     "+ location + outline": replace(EYES, see="truth", noise=0.0),
 }
+SMART = replace(EYES, objects="fresh2")
+LEVEL = replace(SMART, level=True)
+TWICE = {
+    "script": SMART,
+    "level": LEVEL,
+    "level + flat grip": replace(LEVEL, pick="flat"),
+    "level + second look": replace(LEVEL, looks=3),
+    "level + blind retry": replace(LEVEL, looks=3, again="blind"),
+    "level + flat + second look": replace(LEVEL, pick="flat", looks=3),
+}
 # how large must the camera error get before location is the weak stage? (exploratory)
 BLUR = {f"{1000 * e:g} mm per axis": replace(EYES, noise=e) for e in (0.008, 0.012, 0.016)}
 
@@ -608,6 +782,8 @@ def study(arms, n, seed, workers, out):
         pen = np.percentile([r["pen_mm"] for r in rows], [50, 95])
         print(f"{'':28s} finger sinks into object: median {pen[0]:.1f}, p95 {pen[1]:.1f} mm")
         print(f"{'':28s} vs first {b}/{c} p={mcnemar_p(b, c):.2g}  {ends}")
+        t = np.median([r["sim_s"] for r in rows if r["end"] == "placed"] or [0])
+        print(f"{'':28s} median {t:.0f} s per success")
         if len({r["target"] for r in rows}) > 1:
             t = Counter(r["target"] for r in rows)
             w = Counter(r["target"] for r in rows if r["end"] == "placed")
@@ -617,14 +793,16 @@ def study(arms, n, seed, workers, out):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("what", choices=("why", "check", "contact", "step", "ladder", "blur"))
+    ap.add_argument("what", choices=("why", "check", "contact", "step", "ladder", "blur", "twice"))
     ap.add_argument("--n", type=int, default=100)
     ap.add_argument("--seed", type=int, required=True)
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--out")
     ap.add_argument("--objects", help="override the object set, e.g. seen for a dry run")
     a = ap.parse_args()
-    arms = dict(why=WHY, check=CHECK, contact=CONTACT, step=STEP, ladder=LADDER, blur=BLUR)[a.what]
+    arms = dict(
+        why=WHY, check=CHECK, contact=CONTACT, step=STEP, ladder=LADDER, blur=BLUR, twice=TWICE
+    )[a.what]
     if a.objects:
         arms = {k: replace(c, objects=a.objects) for k, c in arms.items()}
     study(arms, a.n, a.seed, a.workers, a.out)
