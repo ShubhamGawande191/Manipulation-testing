@@ -16,6 +16,8 @@ the web page: `issues/003-drive-by-looking.md`, `src/robot_manipulator/assistant
 pictures, failures included, for the IL + RL work in `command-pick-place`. Pushing, stacking and the
 strategy-or-search test (issue 001) wait.
 
+Memory helps by keeping what the agent found out (a camera offset), not by better driving: `issues/004-does-memory-help.md`.
+
 ## Parts (the longer plan)
 1. **Strategist** (slow, seconds): gets the photo and the outlines found in it, names a skill from a fixed list and its
    numbers (where, which side, which way to push). It writes a plan as data. It never sends joint commands.

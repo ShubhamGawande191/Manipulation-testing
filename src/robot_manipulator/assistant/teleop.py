@@ -30,6 +30,7 @@ import threading
 import time
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 
 import cv2
 import mujoco
@@ -56,15 +57,23 @@ GOAL = "Pick up the black cube and put it down on the ring marked 2."
 class SimScene:
     """The cube twin (`sim.envs.cube_place`) with its motor, friction and camera errors."""
 
-    def __init__(self, seed: int = 0, max_vel: float = 1.0):
+    def __init__(self, seed: int = 0, max_vel: float = 1.0, fault: dict | None = None):
         from robot_manipulator.sim.train_cube import make_env
 
         self.env = make_env("train", seed)
+        # What a study makes wrong without telling the driver: friction and grip_force ranges as in
+        # CubeDR, camera_mm = the workspace camera was nudged sideways, bump_mm = someone pushes the
+        # cube once, the first time the fingertip comes down to it.
+        fault = dict(fault or {})
+        shift = 1e-3 * np.array(fault.pop("camera_mm", (0.0, 0.0)))
+        self.bump = 1e-3 * np.array(fault.pop("bump_mm", (0.0, 0.0)))
+        self.env.dr = replace(self.env.dr, **fault)
         self.env.reset(seed=seed)
+        self.env.model.cam_pos[self.env.model.camera("workspace_cam").id][:2] += shift
         self.cam = WorkspaceCamera.from_config()
-        self.place_px = self.cam.project([[*self.env.place, TABLE_Z]])[0]
+        self.place_px = self.cam.project([[*(self.env.place - shift), TABLE_Z]])[0]
         self.arm = RigArm(live=False, backend=self.env.be, max_vel=max_vel)
-        self.top, self._wrist = 0.0, None
+        self.top, self._wrist = self.env.cube()[2], None
 
     def pictures(self) -> dict:
         m, d = self.env.model, self.env.data
@@ -76,6 +85,11 @@ class SimScene:
 
     def tick(self):
         self.top = max(self.top, self.env.cube()[2])
+        if self.bump.any() and self.arm.tip()[2] - TABLE_Z < 0.045:
+            a, away = self.env._qa, self.bump.copy()
+            away *= np.where(self.env.cube()[:2] + away > (0.29, 0.13), -1, 1)  # stay on the table
+            self.env.data.qpos[a : a + 2] += away
+            self.bump[:] = 0
 
     def judge(self) -> dict:
         """The simulator's own check. The caller sees it only after saying it is done."""
@@ -343,8 +357,8 @@ def _number(v, lo, hi) -> float:
 class Teleop:
     """Runs the session on its own thread (rendering needs that); keeps the log and pictures."""
 
-    def __init__(self, folder=REPO / "runs" / "teleop", panel=None, feeds=None):
-        self.panel, self.feeds = panel, feeds
+    def __init__(self, folder=REPO / "runs" / "teleop", panel=None, feeds=None, fault=None):
+        self.panel, self.feeds, self.fault = panel, feeds, fault
         self.folder, self.session, self.log = folder, None, None
         self.frames, self.history = {}, []
         self.pool = ThreadPoolExecutor(max_workers=1)
@@ -381,7 +395,11 @@ class Teleop:
                 scene = LiveScene(self.panel, self.feeds, px)
             else:
                 seed = int(_number(c.get("seed", 0), 0, 1e6))
-                scene, tag, c = SimScene(seed), f"cube-{seed}", {**c, "seed": seed}
+                scene, tag, c = (
+                    SimScene(seed, fault=self.fault),
+                    f"cube-{seed}",
+                    {**c, "seed": seed},
+                )
             self.session = Session(scene, None if live else self.frames.update)
             self.folder.mkdir(parents=True, exist_ok=True)
             self.log = self.folder / f"{time.strftime('%Y%m%d-%H%M%S')}-{tag}.jsonl"

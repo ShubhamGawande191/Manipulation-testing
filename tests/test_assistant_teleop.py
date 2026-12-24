@@ -91,3 +91,15 @@ def test_live_scene_uses_the_supervised_arm_and_latches(drive, tmp_path):
         t.command({"do": "reset", "place_px": [437, 277]})
     with pytest.raises(RuntimeError, match="supervised"):
         LiveScene(types.SimpleNamespace(arm=None, aborted=False), feeds, [0, 0])
+
+
+def test_hidden_faults_really_happen():
+    s = Session(SimScene(48400, fault={"bump_mm": (25, 20)}))
+    before = s.scene.env.cube()
+    s.command({"do": "move", "z": 30})
+    assert np.allclose(1e3 * (s.scene.env.cube() - before)[:2], [25, 20], atol=1)
+    # a nudged camera: the ring is drawn where the destination really appears, the numbers are off
+    s = Session(SimScene(48400, fault={"camera_mm": (20, 20)}))
+    seen = s.command({"do": "where", "px": [float(v) for v in s.scene.place_px]})
+    off = 1e3 * s.scene.env.place - [seen["x"], seen["y"]]
+    assert np.allclose(off, [20, 20], atol=1)

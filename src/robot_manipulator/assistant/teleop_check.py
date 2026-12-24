@@ -26,15 +26,18 @@ def cube_seen(s: Session):
     return (1e3 * found[0].xy, np.degrees(found[0].yaw)) if found else None
 
 
-def pick_and_place(s: Session, tries: int = 2) -> str:
+def pick_and_place(s: Session, tries: int = 2, offset=(0.0, 0.0)) -> str:
+    """``offset``: known error of the camera's mm, added to everything it says."""
     look = s.command({"do": "look"})
     assert look["goal"] == GOAL
     place = s.command({"do": "where", "px": look["place_px"]})
+    place = {"x": place["x"] + offset[0], "y": place["y"] + offset[1]}
     for _ in range(tries):
         seen = cube_seen(s)
         if seen is None:
             return "cube not seen"
         (x, y), yaw = seen
+        x, y = x + offset[0], y + offset[1]
         s.command({"do": "grip", "width": 50})
         for turn in (yaw, yaw + 90):
             r = s.command({"do": "move", "x": x, "y": y, "z": 60, "turn": turn})
