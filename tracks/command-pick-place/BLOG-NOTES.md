@@ -90,6 +90,79 @@ can give, whatever we train.
 Go to IL when the oracle beats the scripted arm by >= 15 points on held-out objects; go to IL + RL only if IL also leaves
 >= 10. If the largest gap is choose or localise, work on perception instead.
 
+## 2026-12-24, later: the user chose the open table. The twin's fingers are soft
+
+Looking for why the panel's cube works and the rig's does not, single episodes showed the fingers **inside** the
+objects: 4-5 mm per side on a 35 mm cube, 7-8 mm on a 24 mm cube, 12 mm on a 30 mm ball. The finger geoms use
+`solref 0.01` with contact `priority 1`. In MuJoCo stiffness from `solref` scales with the effective mass, and these
+objects weigh 10-30 g, so the contact is a soft spring. We log penetration in the insertion study and never did here.
+Priority 1 also means the finger's friction (1.0) replaces the object's: over 10 rig episodes with randomised object
+friction, every grip contact used exactly 1.0. So the friction randomisation, and the "slippery objects" row of the
+fake-real study, never changed the grip.
+
+Development seeds (40000-40039, true object pose, seen shapes), stiff (`solref 0.002`) vs soft: placed 29/40 vs 13/40
+(17 vs 1, p = 1e-4), median deepest contact 0.3 vs 8.4 mm.
+
+Our own bugs on the way: (1) unused objects had contacts switched off, `mj_setConst` cached that, and later objects fell
+through the table; every open-table number from before that fix is invalid and not listed. (2) I aimed at the nominal
+tip height; the fingertips rise as they close, so a ball was pinched above its middle.
+
+**Gate, written before the run** (`contact_check.py`, rig env, registered seeds 10000-10199, 1 ms step, soft vs stiff):
+if `ppo_2M_s0` leads `servo` by < 10 points with stiff contacts, its lead was mostly the soft twin, and it is not the
+learned grasp of the benchmark. My prediction: PPO drops by 10-20 points, `servo` rises, PPO still ahead.
+Alternative explanation for a drop: PPO is simply out of its training distribution, not exploiting anything.
+
+**Result: my prediction was wrong.** n = 200 paired, 1 ms step, PPO run on the desktop CPU, scripts in the cloud.
+
+| | seen, soft | seen, stiff | unseen, soft | unseen, stiff |
+|---|---|---|---|---|
+| `ppo_2M_s0` | 154 (77 %) | 154 (77 %) | 71 (36 %) | 82 (41 %) |
+| `servo` | 102 (51 %) | 78 (39 %) | 30 (15 %) | 25 (12 %) |
+| `wait` | 55 (28 %) | 70 (35 %) | 31 (16 %) | 21 (10 %) |
+
+PPO does not depend on the soft fingers (17 seeds won, 17 lost); the hand-written `servo` does (11 won, 35 lost,
+p = 5e-4). PPO leads `servo` by 38 points on seen and 28 on unseen shapes with stiff fingers, so the gate keeps it.
+Unstable episodes count as failures (PPO unseen stiff: 22/200), so the unseen rates are a lower bound. One training seed.
+Still open: finger friction was 1.0 in all of these.
+
+**Held-out shapes are no longer clean.** I debugged the open-table script on the slab and the can and looked at failures
+of all six. They stay useful as unseen for a *trained* policy, but the script's rate on them is a development number.
+The confirmatory set has to be new: the user's own object list.
+
+Another bug of ours: the script released to a fixed 46 mm gap, so a T-piece held wider than that stayed in the jaws.
+
+## Factor study: why 99 % on the panel and about half that on the rig? Gate before the run
+
+`bench.py why --n 100 --seed 30000`, new seeds, true position known, one change at a time from the panel setup and from
+the rig-like setup, both with the original soft fingers. A factor counts as a cause if it moves the paired rate by at
+least 15 points **and** Holm-corrected p < 0.05 over the 12 comparisons. My prediction: the narrow jaw opening is the
+largest single cause. Strongest alternative: no single factor does it and only the combination does (small errors that add up).
+
+**Result: the prediction was half right, and the main cause is an interaction I had not predicted.** Placed out of 100,
+paired seeds, true position known, Holm-corrected over 12 comparisons:
+
+| change | from | to | p |
+|---|---|---|---|
+| panel: narrow opening | 99 | 70 | 4e-8 (passes the gate) |
+| panel: randomised physics | 99 | 86 | 0.002 (under 15 points) |
+| panel: 6 mm detection noise | 99 | 90 | 0.04 (under 15 points) |
+| panel: size, yaw, aligned jaws, real speed, stiff fingers | 99 | 96-99 | 1 |
+| rig-like: stiff fingers | 92 | 41 | 1e-14 (passes the gate) |
+| rig-like: wide opening | 92 | 97 | 0.4 |
+
+After seeing this (exploratory, same seeds): rig-like with stiff fingers **and** a wide opening places 97. So a narrow
+opening costs 5 points with soft fingers and 56 with rigid ones. Mechanism: opening only 11 mm wider than the object per
+side, a small aiming error lands a finger on its top edge; a soft finger sinks through and still grips, a rigid one stops.
+The soft twin hid a grasp-planning error. A cheap rule follows: open wide unless neighbours forbid it.
+
+**What this does not explain:** the rig-like arm reaches 92 here, while the real rig environment gives the script about
+half. The remaining difference (tray, episode time limit, that environment's control) was not in the factor list.
+All of it assumes a finger friction of 1.0 and a perfect position. My pads + trim code added 14 unreachable aborts;
+most came from a sag correction asking for a point out of reach. Fixed after this run, so the row is not reported as a gain.
+
+Bench script after the fixes, true position, stiff fingers, friction 0.5-1.0: 86/100 [78-91] on seen shapes, fresh
+development seeds 41000-41099. This is a starting point for the ladder, not a result on unseen objects.
+
 ## 2026-12-24: one black cube on the open table. Gates written before training
 
 The user chose: start with the black cube, get to the real arm soon, include RL. Scene: open table, 24 mm cube, any
@@ -174,3 +247,31 @@ Result on validation seeds 40000-40099 (tuning, not the claim), same 100k env st
 | 40k demo steps + 60k corrected steps | 98/100 | 90/100 (4 vs 2 against the script, p 0.69) |
 
 By round, successes of the student alone: 0/72, 0/72, 90/107, 100/109, 101/111, 117/117.
+
+### Final comparison (2026-12-24): RL is faster, not better, and does not pass the gate
+
+Seeds 50000-50199, paired, n = 200 per cell, sim only. Success [95 %], median time per success, median placement error:
+
+| arm | training twin | `SHIFTED` |
+|---|---|---|
+| script | 96 % [92-98], 8.8 s, 4.8 mm | 88 % [83-92], 10.5 s, 7.7 mm |
+| IL (100k steps) | 97 % [94-99], 8.9 s, 4.5 mm | 89 % [84-93], 10.1 s, 8.2 mm |
+| IL + data (700k) | 96 % [93-98], 8.8 s, 4.8 mm | 88 % [82-91], 10.1 s, 7.6 mm |
+| IL + RL, seed 0 | 97 % [94-99], 7.7 s, 6.5 mm | **80 % [73-85]**, 9.1 s, 8.4 mm |
+| IL + RL, seed 1 | 96 % [92-98], 7.7 s, 6.0 mm | 87 % [82-91], 9.1 s, 9.0 mm |
+| IL + RL, seed 2 | 96 % [93-98], 7.9 s, 5.5 mm | 86 % [81-91], 9.2 s, 8.9 mm |
+| RL alone (600k) | 0 % [0-2] | 0 % [0-2] |
+
+- Gate: at least 20 % less time, or +5 points on `SHIFTED`, in 2 of 3 seeds. Got 8-13 % less time against IL + data and
+  no seed better on `SHIFTED` (seed 0 worse than the script, 12 vs 30, p = 0.008). **Not passed.** By the rule the
+  simplest arm within 3 points of the best goes to the real arm first: the script.
+- My predictions: RL wins on time (direction right, size wrong), more data helps a little (wrong, no difference),
+  RL alone fails (right), IL worse than the script (wrong once it was corrected in the loop).
+- Why there was so little to win: the reward paid for speed, and the training twin was already at 96 %. RL bought speed
+  with accuracy (placement error 4.8 -> 5.5-6.5 mm), and that margin is what a shifted world uses up.
+- The question left for RL is where the script and its imitator **fail**: the 11 % on `SHIFTED` (a cube that slips or is
+  missed, with no second look) and objects of unknown shape. Neither is reachable without new information (a second
+  photo, a regrasp) or a harder training distribution. More PPO steps on this task are not the next experiment.
+- Limits: one demo seed, one IL seed, 3 RL seeds, one fixed reward; the twin has never been compared with the real arm
+  on this task. RL alone at 600k steps says little about RL with ten times more.
+- Full runner in the twin (photo -> detection -> motion -> photo), IL policy: 8/8 at full speed, 6/6 at 40 % speed.

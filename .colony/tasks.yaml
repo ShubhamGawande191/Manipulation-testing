@@ -471,3 +471,28 @@ tasks:
     owner: you
     status: todo
     detail: ~25 GB zip, ~43 GB unpacked; then tell the agent to build the SuperDex plugins (tracks/multi-sim/SUPERDEX-TELEOP.md).
+  - id: cube-real-look
+    title: Black cube - look with the real camera (nothing moves)
+    owner: you
+    status: todo
+    detail: >-
+      On the desktop, 24 mm black cube alone on the table: `uv run rig cube --place 0.25,0.05`, look at
+      look.jpg, repeat at 5 spots measured with a ruler. The twin assumes at most a few mm of error.
+    link: tracks/command-pick-place/CONTEXT.md
+    updated: 2026-12-24
+  - id: cube-real-jaw
+    title: Black cube - read the jaw angle while the real gripper holds it
+    owner: you
+    status: todo
+    waits_for: cube-real-look
+    detail: Twin says -0.59 rad for 24 mm. The runner reads "holding" below -0.17. Operator present.
+    updated: 2026-12-24
+  - id: cube-real-first
+    title: Black cube - first live pick and place with the script at 40 % speed
+    owner: you
+    status: todo
+    waits_for: cube-real-jaw
+    detail: >-
+      Needs stages 01-03 passed. `uv run rig cube --place 0.25,0.05 --live`, one attempt per call.
+      Then the imitation policy with the same command and `--policy runs/cube_v2/il_dagger`.
+    updated: 2026-12-24

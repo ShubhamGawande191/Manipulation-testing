@@ -4,12 +4,29 @@ Dated entries: what we tried, what came out (with n and intervals), what was wro
 decided what we did. This is the raw material for the blog posts; the runbook holds the procedures,
 `.colony/tasks.yaml` holds what's next. Negative results and our own mistakes go in here too.
 
+## 2026-12-24 (black cube, open table: imitation and RL in the twin)
+
+Full account: `tracks/command-pick-place/BLOG-NOTES.md`. Sim only, n = 200 paired. Script 96 % / 88 % (training / shifted
+twin), imitation 97 / 89, imitation + RL 96-97 / 80-87 and about 10 % faster. RL failed its gate; the script goes first.
+
+What the pipeline learned:
+- A teacher with a phase counter or timers cannot be imitated from single observations (0/200). Make the teacher a
+  function of what the student sees, and test that (`test_script_has_no_hidden_state`).
+- Low error on demo data hid a policy that only copied its last action (0/100). Corrections in the loop fixed it with the
+  same number of steps (98/100). Look at the policy driving, not at the loss.
+- Check that a held object stays put and that its friction reaches the grip before training on any grasp.
+- Checks that are red for harmless reasons get ignored: the link check now separates "missing" from "on another machine".
+
 ## 2026-12-24
 
 **Grasp baselines re-measured (track `command-pick-place`, details in its `BLOG-NOTES.md`; twin, n = 200 paired).** The
 published scripted grasp (23 % [18-29]) aimed the IK tip, not the pads, and ignored sag. A fair script reaches 42 %
 [36-49]; `ppo_2M_s0` 73 % [66-79] (81 vs 20, p = 7e-10). On unseen shapes: 12 % and 30 % [24-37]. The tilt candidate failed
 its gate. My first explanation (lifting before the jaws close) was wrong. Panel page fixed: Stop motion had no handler.
+
+**The twin's fingers are soft (same track).** They sink a median 8 mm into objects while gripping. With rigid contacts
+`ppo_2M_s0` keeps 77 %, the script falls from 51 to 39 % (n = 200). Soft contact hid a too-narrow jaw opening: 41 -> 97 of 100
+with rigid fingers when opened wide (exploratory). The shared model is unchanged; log penetration in grasp studies.
 
 ## 2026-12-23
 
