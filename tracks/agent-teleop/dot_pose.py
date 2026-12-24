@@ -1,7 +1,8 @@
 """One dot on a photo -> outline -> where the object is, how it lies, how tall. Simulation only.
 
 Needs tracks/command-pick-place/bench.py (branch magical-tesla-daasr6, not merged yet)
-on PYTHONPATH, transformers 4.57 and SAM2=<folder with facebook/sam2.1-hiera-tiny>. Results: issues/002.
+on PYTHONPATH,
+transformers 4.57 and SAM2=<folder with facebook/sam2.1-hiera-tiny>. Results: issues/002.
     SET=fresh2 TURNS="(60,)" MUJOCO_GL=egl python dot_pose.py OUT START N sam
 """
 
@@ -73,20 +74,18 @@ def start(cam, m, h):
     xy = cam.plane(np.c_[xs, ys].astype(float), h / 2)
     (x, y), (w, b), a = cv2.minAreaRect((1000 * xy).astype(np.float32))
     a = np.radians(a)
-    if w < l:
+    if w < b:
         w, b, a = b, w, a + np.pi / 2
     return np.array([x / 1000, y / 1000, w / 1000, b / 1000, a])
 
 
 def reg(a, b, h):
-    return 40 * sum(
-        max(0, lo - v) + max(0, v - hi)
-        for v, lo, hi in ((a, 0.008, 0.13), (b, 0.008, 0.1), (h, 0.006, 0.1))
-    )
+    limits = ((a, 0.008, 0.13), (b, 0.008, 0.1), (h, 0.006, 0.1))
+    return 40 * sum(max(0, lo - v) + max(0, v - hi) for v, lo, hi in limits)
 
 
 def fit(cam, masks, h=None):
-    """Fit one box to one photo (height given) or to several photos of the same box moved in between."""
+    """Fit one box to one photo, or to several photos of the same box moved in between."""
     cs, best = [crop(m) for m in masks], None
     for h0 in [h] if h else [0.012, 0.024, 0.045]:
         s0 = [start(cam, m, h0) for m in masks]
