@@ -4,6 +4,19 @@ Dated entries: what we tried, what came out (with n and intervals), what was wro
 decided what we did. This is the raw material for the blog posts; the runbook holds the procedures,
 `.colony/tasks.yaml` holds what's next. Negative results and our own mistakes go in here too.
 
+## 2026-12-24 (looking again after a miss)
+
+Issues 001 and 002 of `command-pick-place`; twin only, 400 paired commands each. With a camera 1-2 cm off, trying the same
+again ends at 74 %, subtracting the misplacement seen in the new photo at 95 %, learned aiming at 96-98 %. RL missed its gate
+(9.95 of 10 points) and plain regression did as well.
+
+What the pipeline learned:
+- A guess that is always right is a clue. A rule that picks a side blindly was right 13 of 13 times: the grasp aimed 5 mm
+  away from the middle of what the fingers can catch.
+- Ask what a network uses. Here: fingers that close on nothing push the cube to the side it was on. A person can check that.
+- Always include "same try again" as a baseline for retries, or plain luck looks like learning.
+- Let the control be able to win. Regression was meant to fail and did not.
+
 ## 2026-12-24 (black cube, open table: imitation and RL in the twin)
 
 Full account: `tracks/command-pick-place/BLOG-NOTES.md`. Sim only, n = 200 paired. Script 96 % / 88 % (training / shifted

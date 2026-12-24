@@ -299,3 +299,14 @@ angles do not. `transfer_cube` is in the bimanual release and was not used.
 - Block stacking: of 218 failed policy episodes only 81 contain a hold of 1 s or more, and 1 of those loses its grip.
   On real arms the grasp is where it fails, not the carrying. (Holds are inferred from the jaw being stopped at least
   4 deg short of its target, so thin objects can be missed.) This points the next RL question at grasping and trying again.
+
+### After a miss: look again, aim again (2026-12-24)
+
+Full tables: `issues/001-learned-regrasp.md`, `issues/002-pushed-cube-rule.md`. Twin only.
+
+- A camera that is 18 mm off makes the script fail 6 times in 10. The error is constant, so the first miss measures it.
+- Two kinds of miss: the cube lands beside the goal (the photo shows the offset, subtract it), or the fingers catch nothing
+  (only the line is known, not the side). The second kind is where learning had something to find.
+- It found that empty fingers push the cube away: moved more than 3 mm along them, it was on that side 95-97 % of the time.
+- RL 87 and 80 % on the second try, regression 90 and 84 %, rule 77 and 72 % (two tests, 191 and 152 misses). The simulator knows
+  the true offset, so regression has a label; RL has to find it by trial. RL would be the tool where no such label exists.

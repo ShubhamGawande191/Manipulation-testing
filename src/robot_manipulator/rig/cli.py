@@ -313,6 +313,9 @@ def cube(
     live: bool = typer.Option(False, "--live/--look"),
     speed: float = typer.Option(0.4, help="1 = as trained (0.5 rad/s); start slow"),
     tries: int = typer.Option(1, min=1, max=3, help="after a miss: new photo, corrected aim"),
+    aim: str = typer.Option(
+        "searching", help="how: a rule of rig/retry.py or a `sim-retry fit` file"
+    ),
 ) -> None:
     """Pick up the 24 mm black cube on the open table and put it at a point. One command per call.
 
@@ -356,8 +359,11 @@ def cube(
 
     from robot_manipulator.assistant.follower import position_issues, read_only, trial_issues
     from robot_manipulator.rig.arm import RigAbort, RigArm
+    from robot_manipulator.rig.retry import RULES
+    from robot_manipulator.sim.train_retry import load_policy
 
     act = Scripted() if policy == "scripted" else Policy(policy)  # fail before torque, not after
+    rule = RULES[aim] if aim in RULES else load_policy(Path(aim), "regression")
     issues = trial_issues()
     with read_only() as backend:
         issues += position_issues(backend._robot)
@@ -369,6 +375,7 @@ def cube(
     if input("Operator present, power switch in reach? Type ENABLE: ") != "ENABLE":
         raise typer.Abort()
     rec: dict = {"policy": policy, "speed": speed, "goal": goal.round(4).tolist(), "tries": []}
+    rec["aim"] = aim
     arm = RigArm(live=True)
 
     def keep(a) -> None:
@@ -378,7 +385,7 @@ def cube(
         )
 
     try:
-        done = rc.attempts(arm, act, photo, goal, cam, speed, tries, report=keep)
+        done = rc.attempts(arm, act, photo, goal, cam, speed, tries, rule, report=keep)
         if len(done) > len(rec["tries"]):  # refused before moving
             keep(done[-1])
         rec["result"] = done[-1].result
