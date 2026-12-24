@@ -43,6 +43,10 @@ Real arm: a plan goes there only through `rig` commands, operator present, ENABL
 ## First experiment
 `issues/001-strategy-or-search.md`: objects that cannot be picked straight away, so a strategy is needed.
 
+## Knowing where things are
+No large pose model: a dot, an outline, the calibrated camera and the table (`issues/002-one-dot-to-pose.md`, script
+`dot_pose.py`). Works to 2.4 mm median in simulation, 76 % within 5 mm; open: which mask, and height (next: by touch).
+
 ## Not here
 Grasp shapes, clutter and location on the open table: `command-pick-place`. The leader is not needed for this; its use here
 is a person taking over after a failure, once it works again (`_shared/conventions.md`: currently broken).

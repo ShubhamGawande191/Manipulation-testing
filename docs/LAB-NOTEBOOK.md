@@ -4,6 +4,12 @@ Dated entries: what we tried, what came out (with n and intervals), what was wro
 decided what we did. This is the raw material for the blog posts; the runbook holds the procedures,
 `.colony/tasks.yaml` holds what's next. Negative results and our own mistakes go in here too.
 
+## 2026-12-24 (one dot to a pose)
+
+Dot + SAM 2.1 tiny + calibrated camera, no pose model, 8 unseen shapes, n = 199, simulation: 2.4 mm median, 76 % within 5 mm
+(the bare dot: 19.6 mm). Pushing the object and looking again was meant to give its height; it beat one photo but not a plain guess of
+24 mm. Lesson: put the dumbest baseline into the gate, not only the previous version. Details: agent-teleop issue 002.
+
 ## 2026-12-24 (the leader in the bench twin was broken)
 
 The user saw it in a video. `scene build` wrote every mesh with its offset applied twice, so the leader's parts lay 2-65 mm
