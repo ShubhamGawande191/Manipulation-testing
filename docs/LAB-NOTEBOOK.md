@@ -54,6 +54,10 @@ the grip, under the 15-point gate for training. Assumes 4 mm camera error; from 
 way down gives +18 points, a new photo after a miss +5.5. Retrying on the jaw encoder alone **lowers** it by 5.5: thin objects
 read as empty jaws and are let go.
 
+**Clutter (track `command-pick-place`, 4 neighbours, random shapes, n = 200 paired):** placed without moving a neighbour: 62 %
+unaware, 87 % when the jaw angle and opening are planned around them, 91 % with no neighbours. The plain success rate (80 %)
+hid most of the damage: score what happens to the rest of the table too.
+
 ## 2026-12-23
 
 **On-Call, a notification remix: compose for the arm instead of speeding the arm up. Same caveat: the

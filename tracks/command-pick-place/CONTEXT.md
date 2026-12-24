@@ -49,4 +49,7 @@ whether learning (IL, then IL + RL) fixes that stage better than a fair scripted
    location becomes the weak stage.
 5. Done: `bench.py twice`, eight new shapes, n = 200. Level jaws + flat-edge grip + second photo: 60 -> 90 %. Blind retries
    on the jaw encoder lower the rate. No training on single objects.
-6. Next scene: clutter (gate first); then the user's own objects.
+6. Done: `bench.py clutter`, 4 neighbours 4-30 mm away, random shapes, n = 200. Placed with no neighbour moved: 62 % unaware, 87 %
+   planning jaw angle and opening around them, 91 % with neighbours removed. No training on this scene.
+7. Next: real inputs. Real photos of the user's own objects: does a real segmenter give outlines good enough for the grip
+   rule, and how large is the camera error? Piles and objects that need a strategy: `tracks/agent-teleop`.

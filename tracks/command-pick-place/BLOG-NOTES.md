@@ -462,3 +462,25 @@ the target visible), so there is no "hidden" arm. This holds for objects side by
 - Development (n = 60): placed 87 / 83 / 80 / 90 / 88 %, placed and clean 52 / 34 / 32 / 52 / 52 of 60.
 - Known fault: in 5-12 % of runs the simulator blows up while an object is pinched. Half the time step, more solver iterations,
   other cones and added inertia did not cure it. They count as failures; the comparison is repeated without those seeds.
+
+### Result: clutter costs 29 points unseen by a plain success rate; planning around it wins back 25
+
+n = 200 paired, seeds 62000-62199, shapes `random:2`, sim only.
+
+| arm | placed | placed, no neighbour moved | runs that moved a neighbour (blow-ups left out) |
+|---|---|---|---|
+| alone | 91 % [86-94] | 91 % [86-94] | 0/189 |
+| 4 near | 80 % [74-85] | **62 %** [55-68] | 45/175 |
+| 4 near, true position | 86 % [81-90] | 68 % [61-74] | 47/183 |
+| plan around | 88 % [83-92] | **87 %** [82-91] | 9/191 |
+| plan around, true position | 91 % [86-94] | 90 % [86-94] | 3/188 |
+
+- **Plan around: kept.** +25 points [18, 32] over "4 near", 57 won 7 lost, p = 8e-11; +19 [12, 26] without the blow-up seeds (n = 163).
+  "Placed" did not fall (+8.5), so it does not avoid damage by choosing worse grips.
+- **Solved for this scene by the rule set before:** 4 points under "alone", 95 % interval of the loss -0.5 to 8.5 (limit 10). No training.
+- **Camera error (4 mm) still not the weak stage:** +3.5 [-1.5, 8.5], p = 0.23. Without blow-up seeds +4.3, p = 0.04: a hint, and
+  under the 5 points asked for.
+- Predictions: all three right this time.
+- Of the 11 points lost on "placed", 7 are simulator blow-ups (25 against 11 runs). Without them the loss is 4 [1, 9].
+- **What scripts now cover in simulation:** one unseen object, alone or with neighbours beside it. Not covered: piles and
+  touching objects, objects that cannot be gripped as they lie, real outlines (these masks are perfect), a real camera, real friction.
