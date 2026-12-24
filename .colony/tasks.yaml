@@ -374,6 +374,15 @@ tasks:
       Tests in tests/test_sim_minilab_melody.py; video via `minilab-sim video`. LAB-NOTEBOOK 2026-12-15.
     link: docs/LAB-NOTEBOOK.md
     updated: 2026-12-15
+  - id: minilab-live-sound
+    title: Hear the real MiniLab through the desktop speakers while its MIDI is logged
+    owner: you
+    status: todo
+    detail: >-
+      `uv run --no-sync python -m robot_manipulator.io.live_sound` (add `--self-test` for no keyboard,
+      `--kit <folder>` for one WAV per key). Tested with fake MIDI only. Left: listen on the desktop,
+      measure latency there (the printed number is a lower bound), pull the USB cable on a held note.
+    updated: 2026-12-23
   - id: minilab-warp-port
     title: Port the MiniLab env to Playground/Warp; check CPU vs GPU on a fixed rollout first
     owner: agent

@@ -32,7 +32,7 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
-from robot_manipulator.core.safety import VelocityCap
+from robot_manipulator.core.safety import MotionBudget, VelocityCap
 from robot_manipulator.hw.follower import (  # noqa: F401  (re-exported for tests/callers)
     DEFAULT_PID,
     JOINT_PID,
@@ -271,6 +271,7 @@ def main(
         console.print("[green]mirroring — move the leader; Ctrl+C to stop[/]")
         cap = VelocityCap(max_speed)
         dt = 1.0 / hz
+        budget = MotionBudget(dt)  # late ticks run back to back; keep the cap per second
         t0 = time.monotonic()
         next_t = t0
         tick = 0
@@ -286,7 +287,7 @@ def main(
                     console.print(f"[red]leader lost for {misses} ticks ({exc}); stopping[/]")
                     break
                 target = cmd
-            cmd = cap.clamp_step(cmd, target, dt)
+            cmd = cap.clamp_step(cmd, target, budget.take())
             _send(robot, cmd)
             pos = _bus_pos(robot)
             load = None

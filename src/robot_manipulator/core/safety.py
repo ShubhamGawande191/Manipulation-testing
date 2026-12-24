@@ -64,3 +64,31 @@ class VelocityCap:
         step = np.asarray(target, dtype=np.float64) - current
         limit = np.asarray(self.max_speed, dtype=np.float64) * dt
         return current + np.clip(step, -limit, limit)
+
+
+class MotionBudget:
+    """How much motion time a command may use, so a speed cap holds per second, not per tick.
+
+    A control loop that has fallen behind sends its late ticks back to back. Capping each one at
+    ``max_speed * dt`` then lets the arm jump by many steps at once. `take` returns the time to
+    pass to `VelocityCap.clamp_step` instead of ``dt``: never more than one tick, and never more
+    than the time that has really passed. Up to half a tick of unused time carries over, so
+    ordinary jitter in a loop that keeps its schedule does not slow the arm; time lost in a
+    longer stall is not made up. Over any interval T the commands move at most
+    ``max_speed * (T + 1.5 dt)``.
+    """
+
+    SLACK = 0.5  # ticks of unused time that carry over
+
+    def __init__(self, dt: float, clock: Callable[[], float] = time.monotonic) -> None:
+        self.dt = dt
+        self._clock = clock
+        self._used_to = clock() - dt  # the first command gets a full tick
+
+    def take(self) -> float:
+        now = self._clock()
+        avail = now - self._used_to
+        # the tolerance keeps an exactly scheduled loop exact despite float rounding
+        step = self.dt if avail >= self.dt * (1 - 1e-6) else max(0.0, avail)
+        self._used_to = max(self._used_to + step, now - self.SLACK * self.dt)
+        return step
