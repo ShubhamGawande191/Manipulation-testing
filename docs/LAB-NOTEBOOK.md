@@ -4,6 +4,18 @@ Dated entries: what we tried, what came out (with n and intervals), what was wro
 decided what we did. This is the raw material for the blog posts; the runbook holds the procedures,
 `.colony/tasks.yaml` holds what's next. Negative results and our own mistakes go in here too.
 
+## 2026-12-24 (does memory help the agent?)
+
+Camera secretly 28 mm off, twin. Scripted rule 1 of 40; agents without notes 6 of 6; right notes save 2 to 11 of about 15 commands
+(6 of 6 scenes); wrong notes do no measurable harm. The rule with the notes' one number: 40 of 40. The agent's value is the diagnosis, not
+the driving. Lesson: `ProcessPoolExecutor(max_tasks_per_child=...)` hung here; `multiprocessing.Pool` did not. Details: agent-teleop issue 004.
+
+## 2026-12-24 (driving step by step)
+
+/teleop: one set of commands for a person and an agent, twin or supervised arm. A plain rule places the cube in 100 of 100 new
+scenes, 12 of 12 at the live speed cap. Twin only. Lesson: three guesses at a false alarm were wrong; printing the state at the
+moment it fired showed at once that it was always the first two ticks. Details: agent-teleop issue 003.
+
 ## 2026-12-24 (one dot to a pose)
 
 Dot + SAM 2.1 tiny + calibrated camera, no pose model, 8 unseen shapes, n = 199, simulation: 2.4 mm median, 76 % within 5 mm

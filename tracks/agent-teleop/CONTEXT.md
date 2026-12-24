@@ -10,7 +10,15 @@ One job (user, 2026-12-24): an agent that can operate the arm for any task. One 
 an object, another executes quickly. It tries in simulation first, then on the real arm, works on objects it was not
 trained on, and learns most from its failures.
 
-## Parts
+## Now (user, 2026-12-24)
+Pick this, place it here, on the real arm with the user beside it. The agent drives step by step over the same commands as
+the web page: `issues/003-drive-by-looking.md`, `src/robot_manipulator/assistant/teleop.py`. Every episode is logged with
+pictures, failures included, for the IL + RL work in `command-pick-place`. Pushing, stacking and the
+strategy-or-search test (issue 001) wait.
+
+Memory helps by keeping what the agent found out (a camera offset), not by better driving: `issues/004-does-memory-help.md`.
+
+## Parts (the longer plan)
 1. **Strategist** (slow, seconds): gets the photo and the outlines found in it, names a skill from a fixed list and its
    numbers (where, which side, which way to push). It writes a plan as data. It never sends joint commands.
 2. **Rehearsal**: rebuild the scene in the bench twin, run each plan under several guesses of friction, mass and camera

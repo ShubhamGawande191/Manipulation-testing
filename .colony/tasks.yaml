@@ -270,6 +270,12 @@ tasks:
     status: doing
     detail: Candidate config/actuator_fit_a075.yaml + play. Next - play in the training env + DR, retrain, real A/B with the operator.
     updated: 2026-10-20
+  - id: agent-teleop-live
+    title: First supervised pick with /teleop on the real arm
+    owner: user
+    status: todo
+    detail: Measure the camera bracket clearance (stage 02 says fail), record stages 01-03 and the protocol, then robot-assistant --live --teleop.
+    updated: 2026-12-24
   - id: agent-teleop-001
     title: Agent as operator - does a reasoning agent beat random plans in a fast twin?
     owner: agent
