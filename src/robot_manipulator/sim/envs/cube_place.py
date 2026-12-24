@@ -70,10 +70,12 @@ class GripSense:
 
     def __init__(self, grip_q: float) -> None:
         self.q, self.dq, self.holding, self.held = grip_q, 0.0, False, False
+        self.shut = False
 
     def update(self, grip_q: float, grip_cmd: float) -> GripSense:
         self.dq, self.q = grip_q - self.q, grip_q
         stopped = abs(self.dq) < 0.04
+        self.shut = grip_cmd > -0.15 and grip_q > GRIP_CLOSED - 0.17 and stopped  # on nothing
         self.holding = grip_cmd > -0.15 and grip_q < GRIP_CLOSED - 0.17 and stopped
         self.held |= self.holding
         return self
@@ -108,25 +110,25 @@ def integrate(tip_cmd, d_roll, grip_cmd, a):
     )
 
 
-def joint_target(ik, tip_cmd, d_roll, grip_cmd, seed):
-    q = ik.solve(tip_cmd, pitch_at(tip_cmd[2] - TABLE_Z), ROLL0 + d_roll, seed=seed, margin=0.05)
+def joint_target(ik, tip_cmd, d_roll, grip_cmd, seed, roll0=ROLL0):
+    q = ik.solve(tip_cmd, pitch_at(tip_cmd[2] - TABLE_Z), roll0 + d_roll, seed=seed, margin=0.05)
     if q is not None:
         q[5] = grip_cmd
     return q
 
 
-def advance(ik, tip_cmd, d_roll, grip_cmd, a, cmd):
+def advance(ik, tip_cmd, d_roll, grip_cmd, a, cmd, roll0=ROLL0):
     """One policy action -> (tip_cmd, d_roll, grip_cmd, joint target). The step is shortened to what
     the joints can finish at MAX_VEL, so the command never runs ahead of the arm (which would look
     like sag to the policy). Out of reach: the arm holds, the gripper still moves."""
     new, roll, grip = integrate(tip_cmd, d_roll, grip_cmd, a)
-    q = joint_target(ik, new, roll, grip, cmd)
+    q = joint_target(ik, new, roll, grip, cmd, roll0)
     if q is not None:
         f = (MAX_VEL / POLICY_HZ) / max(np.max(np.abs(q[:5] - cmd[:5])), 1e-9)
         if f >= 1:
             return new, roll, grip, q
         new, roll = tip_cmd + f * (new - tip_cmd), d_roll + f * (roll - d_roll)
-        q = joint_target(ik, new, roll, grip, cmd)
+        q = joint_target(ik, new, roll, grip, cmd, roll0)
         if q is not None:
             return new, float(roll), grip, q
     return tip_cmd, d_roll, grip, np.r_[cmd[:5], grip]
@@ -262,10 +264,11 @@ class CubePlaceEnv(gym.Env):
         self.be.reset(self.q_ready)
         self._physics()
         dr, d = self.dr, self.data
-        err = np.zeros((2, 2))
+        err, self.shared = np.zeros((2, 2)), np.zeros(2)
         yaw_err = 0.0
         if dr.enabled:
             shared = r.normal(0, dr.bias_std, 2) if dr.bias_xy is None else np.array(dr.bias_xy)
+            self.shared = shared
             err = shared + r.normal(0, dr.det_std, (2, 2))
             yaw_err = np.radians(r.normal(0, dr.yaw_std_deg))
         self.place = np.asarray(place, float)
@@ -287,6 +290,7 @@ class CubePlaceEnv(gym.Env):
         self.tip_cmd, self.d_roll, self.grip_cmd = READY.copy(), 0.0, GRIP_OPEN
         self.last_a = np.zeros(5)
         self.k, self.lifted, self.peak, self._still = 0, False, 0.0, 0
+        self.roll0 = ROLL0
         self.sense = GripSense(self.data.qpos[self.be._qpos[5]])
         self._phi = None
         self._phi = self._potential()
@@ -327,7 +331,7 @@ class CubePlaceEnv(gym.Env):
     def step(self, action):
         a = np.clip(np.asarray(action, float), -1, 1)
         self.tip_cmd, self.d_roll, self.grip_cmd, q_t = advance(
-            self.ik, self.tip_cmd, self.d_roll, self.grip_cmd, a, self.cmd
+            self.ik, self.tip_cmd, self.d_roll, self.grip_cmd, a, self.cmd, self.roll0
         )
         for _ in range(TICKS):
             self.cmd = rate_limit(self.cmd, q_t, self.lo, self.hi, MAX_VEL / HZ)
