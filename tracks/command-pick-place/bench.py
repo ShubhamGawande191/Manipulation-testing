@@ -9,6 +9,7 @@ Gates and results: BLOG-NOTES.md. The oracle ladder is `LADDER`.
 """
 
 import argparse
+import gc
 import json
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
@@ -203,6 +204,7 @@ class Cfg:
     )
     room: str = "ignore"  # ignore | plan: choose grip and opening to miss the neighbours seen
     see: str = "truth"  # truth | centre | mask+height | mask | click
+    eyes: str = "ideal"  # ideal outlines | from pixels: diff | sam | sam-pick (see eyes.py)
     noise: float = 0.0  # m, extra detection error (sd per axis)
     aim: str = "pads"  # pads | tip: what is steered onto the object
     align: bool = True  # turn the jaws across the short side
@@ -229,7 +231,7 @@ class Abort(Exception):
 class Bench:
     def __init__(self, cfg: Cfg, seed: int | None = None):
         """With ``seed``, the model holds only the objects that seed uses (faster)."""
-        self.cfg = cfg
+        self.cfg, self.eyes = cfg, None
         pool = {**SEEN, **HELD_OUT, **FRESH, **FRESH2}
         self.objects = {
             "seen": SEEN,
@@ -299,6 +301,10 @@ class Bench:
 
     def reset(self, seed: int):
         c, m = self.cfg, self.m
+        self.seed, self.seen_iou = seed, []
+        if self.eyes is not None:
+            self.eyes.close()
+        self.eyes = None
         # separate streams, so changing one factor leaves the other draws alone
         layout, phys, self.see_rng = (np.random.default_rng([seed, k]) for k in range(3))
         self.be.rng = np.random.default_rng([seed, 9])
@@ -377,24 +383,56 @@ class Bench:
         d = np.c_[(uv[:, 0] - 319.5) / f, -(uv[:, 1] - 239.5) / f, -np.ones(len(uv))]
         return self.d.cam_xpos[c], d @ self.d.cam_xmat[c].reshape(3, 3).T
 
+    def to_photo(self, p):
+        c = self.m.camera("workspace_cam").id
+        q = (p - self.d.cam_xpos[c]) @ self.d.cam_xmat[c].reshape(3, 3)
+        f = 240 / np.tan(np.radians(self.m.cam_fovy[c]) / 2)
+        return 319.5 - f * q[0] / q[2], 239.5 + f * q[1] / q[2]
+
+    def see_scene(self, parked=False):
+        """What the camera sees; ``parked``: the table before anything was put on it."""
+        d, floor = self.photo, self.m.qpos0
+        d.qpos[:] = self.d.qpos
+        for n in self.active if parked else self.active[1:]:
+            i = slice(self.m.joint(n).qposadr[0], self.m.joint(n).qposadr[0] + 7)
+            if parked or self.cfg.blocks in ("touch", "none"):
+                d.qpos[i] = floor[i]
+            elif self.cfg.blocks == "view":
+                d.qpos[i] = self.shown[i]
+        mujoco.mj_forward(self.m, d)
+        return d
+
     def masks(self):
         """Pixels of each active object, as an ideal segmenter would give them."""
         if self.renderer is None:
             self.renderer = mujoco.Renderer(self.m, 480, 640)
             self.renderer.enable_segmentation_rendering()
-        d = self.photo
-        d.qpos[:] = self.d.qpos
-        for n in self.active[1:]:
-            adr = self.m.joint(n).qposadr[0]
-            if self.cfg.blocks == "view":
-                d.qpos[adr : adr + 7] = self.shown[adr : adr + 7]
-            elif self.cfg.blocks in ("touch", "none"):
-                d.qpos[adr : adr + 7] = self.m.qpos0[adr : adr + 7]
-        mujoco.mj_forward(self.m, d)
-        self.renderer.update_scene(d, camera="workspace_cam")
+        self.renderer.update_scene(self.see_scene(), camera="workspace_cam")
         seg = self.renderer.render()
         geom = seg[..., 1] == int(mujoco.mjtObj.mjOBJ_GEOM)
         return {n: np.isin(seg[..., 0], self.geoms[n]) & geom for n in self.active}
+
+    def look(self):
+        """Target outline and the rest of the table from a photo. The person clicks once; for a
+        later photo the script has to find the object again by itself."""
+        import eyes
+
+        true = self.masks()
+        if self.eyes is None:
+            if np.count_nonzero(true[self.target]) < 20:
+                raise Abort("not_visible")
+            self.eyes = eyes.Eyes(self, self.seed)
+            rgb = self.eyes.shot()
+            uv = self.eyes.click(true[self.target])
+        else:
+            rgb = self.eyes.shot()
+            uv = self.eyes.find_again(rgb, self.to_photo(np.r_[self.goal, TABLE + 0.01]))
+            if uv is None:
+                raise Abort("lost")
+        mask, fore = self.eyes.outline(rgb, uv, self.cfg.eyes)
+        self.eyes.remember(rgb, mask, uv)
+        self.seen_iou.append(round(eyes.iou(mask, true[self.target]), 2))
+        return mask, [fore & ~mask]
 
     def to_table(self, mask, z):
         ys, xs = np.nonzero(mask)
@@ -409,8 +447,12 @@ class Bench:
         if c.see == "truth":
             xy = pts[:, :2]
         else:
-            seen = self.masks()
-            ys, xs = np.nonzero(seen[self.target])
+            if c.eyes == "ideal":
+                seen = self.masks()
+                target, rest = seen[self.target], [seen[n] for n in self.active[1:]]
+            else:
+                target, rest = self.look()
+            ys, xs = np.nonzero(target)
             if len(xs) < 20:
                 raise Abort("not_visible")
             z = {"mask+height": height / 2, "mask": 0.015, "centre": 0.015, "click": 0.0}[c.see]
@@ -433,7 +475,7 @@ class Bench:
         est["pts"] = xy + self.cam_err
         est["others"] = np.zeros((0, 2))
         if c.see != "truth" and c.clutter:
-            pts = [self.to_table(seen[n], 0.015) for n in self.active[1:]]
+            pts = [self.to_table(m, 0.015) for m in rest]
             est["others"] = np.vstack(pts) + self.cam_err
         est["height"] = height
         return est
@@ -729,6 +771,7 @@ class Bench:
             row["end"] = "placed"
         except Abort as err:
             row["end"] = str(err)
+        row["iou"] = self.seen_iou
         row["sim_s"] = round(self.d.time, 1)
         x = self.points(self.target)
         self.d.qvel[:] = 0
@@ -761,7 +804,10 @@ class Bench:
             for _ in range(20):
                 self.tick(self.cmd)
             if self.cfg.again == "photo":
-                e = self.perceive()
+                try:
+                    e = self.perceive()
+                except Abort:  # out of sight: stop and tell the person; where it lies decides
+                    break
                 if np.linalg.norm(e["xy"] - self.goal) < 0.02:
                     break
         p = self.points(self.target)
@@ -877,6 +923,13 @@ CLUTTER = {
     "plan around": replace(FOUR, room="plan"),
     "plan around, true position": replace(FOUR, room="plan", see="centre", noise=0.0),
 }
+AROUND = CLUTTER["plan around"]
+PIXELS = {
+    "perfect outlines": AROUND,
+    "empty-table difference": replace(AROUND, eyes="diff"),
+    "SAM": replace(AROUND, eyes="sam"),
+    "SAM + pick": replace(AROUND, eyes="sam-pick"),
+}
 # how large must the camera error get before location is the weak stage? (exploratory)
 BLUR = {f"{1000 * e:g} mm per axis": replace(EYES, noise=e) for e in (0.008, 0.012, 0.016)}
 
@@ -888,8 +941,12 @@ def chunk(job):
         for s in seeds:
             b = Bench(cfg, s)
             rows.append(b.run(s))
-            if b.renderer:
-                b.renderer.close()
+            for r in (b.renderer, b.eyes):
+                if r:
+                    r.close()
+            b.eyes = r = None  # bench and eyes hold each other: 400 MB per scene until collected
+            del b
+            gc.collect()
         return rows
     b = Bench(cfg)
     return [b.run(s) for s in seeds]
@@ -939,7 +996,8 @@ def study(arms, n, seed, workers, out):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument(
-        "what", choices=("why", "check", "contact", "step", "ladder", "blur", "twice", "clutter")
+        "what",
+        choices=("why", "check", "contact", "step", "ladder", "blur", "twice", "clutter", "pixels"),
     )
     ap.add_argument("--n", type=int, default=100)
     ap.add_argument("--seed", type=int, required=True)
@@ -956,6 +1014,7 @@ if __name__ == "__main__":
         blur=BLUR,
         twice=TWICE,
         clutter=CLUTTER,
+        pixels=PIXELS,
     )[a.what]
     if a.objects:
         arms = {k: replace(c, objects=a.objects) for k, c in arms.items()}

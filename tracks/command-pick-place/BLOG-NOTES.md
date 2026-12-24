@@ -484,3 +484,41 @@ n = 200 paired, seeds 62000-62199, shapes `random:2`, sim only.
 - Of the 11 points lost on "placed", 7 are simulator blow-ups (25 against 11 runs). Without them the loss is 4 [1, 9].
 - **What scripts now cover in simulation:** one unseen object, alone or with neighbours beside it. Not covered: piles and
   touching objects, objects that cannot be gripped as they lie, real outlines (these masks are perfect), a real camera, real friction.
+
+## From pixels: gate written before the run
+
+**Question.** Everything above used perfect outlines and a simulator that knows which object is which. What is left with one
+click, a photo, and nothing else? The user keeps this in simulation; their own objects are simple.
+
+**Photo** (`eyes.py`): random object colours (half of them white to black), light from a random side so that shadows fall, 6 %
+brightness drift between photos, pixel noise, table just below white. The scene's own lights clip a white table and every light
+object to pure white; my first numbers with that light were too low and are not used.
+
+**Known.** `agent-teleop` issue 002: from one click SAM 2.1 tiny has a good outline among its three, but picks badly. Same here, 120
+development scenes: one of the three overlaps the truth by more than 0.8 in 88-93 %, SAM's own favourite in 55-63 %. It often
+takes the top face only. Rule "widest that is one solid piece and not bare table": 85 % on the 60 scenes it was tuned on, 75 %
+on the 60 others.
+
+**Found on the way: the first outline was not the weak stage, the second look was.** First version: 24 of 40 placed, against 37 with
+perfect outlines. In the four cases looked at the object had been put down correctly; the script then looked for "the thing with that
+colour", took a neighbour and dropped it on top. New rule, from what must be true instead of from looks: the destination was free in
+the first photo, so something new there is the object; if its old place has not changed it is still there; only things that changed
+are candidates. 35 of 40 on the same development scenes.
+
+| arm | target outline | everything else |
+|---|---|---|
+| perfect outlines | simulator | simulator |
+| empty-table difference | changed patch under the click | what changed since the empty table |
+| SAM | SAM's favourite | same |
+| SAM + pick | the rule above | same |
+
+`bench.py pixels --objects random:3 --n 200 --seed 63000` (development: `random:1`, seeds 44000-44119). Main measure as before: placed
+and no neighbour moved by more than 10 mm. All arms plan around neighbours, 4 mm camera error, up to 3 looks.
+- **Pixels are good enough** if SAM + pick loses at most 5 points against perfect outlines and the 95 % interval of the loss ends
+  below 10. If it loses more, sort the failures by stage; that stage is the candidate for learning.
+- **SAM is worth its 4 seconds** if SAM + pick beats the plain difference by at least 10 points, p < 0.05.
+- **The pick rule is kept** if it beats SAM's favourite by at least 5 points, p < 0.05.
+- Said beforehand, not a gate: results for one-part objects (box, can, ball) apart from two- and three-part ones.
+- My predictions: loss 5-8 points (so the first gate fails narrowly), SAM beats difference by 15, pick beats favourite by 5-8.
+- Strongest alternative for a good result: the renders are too clean (flat colours, sharp shadows, no texture, no reflections). This
+  test cannot rule that out. A bad result here would be bad news; a good one is only a permission to try real photos.
