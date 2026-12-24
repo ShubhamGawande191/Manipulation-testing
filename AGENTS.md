@@ -42,7 +42,6 @@ what the result would mean for the field, not only for this repo. Literature bef
 someone has usually studied it. Find the studies (GitHub issues first, then papers), read their
 methods, criticise them (confounds, missing baselines, n, eval leaks), and form our hypothesis from
 their gaps. Run our own experiment only for the question the literature leaves open.
-
 Always, in every substantial task (detail: `_shared/ways-of-working.md`):
 - Improve the pipeline itself (skills, tools, checks, templates) so the next robot or task is faster; test, keep or prune.
 - Real fault in a framework, simulator or dataset: minimal repro, fix, test; the user sees each PR before it goes out.
@@ -50,8 +49,8 @@ Always, in every substantial task (detail: `_shared/ways-of-working.md`):
 
 ## Hard rules
 
-1. Live arm motion only with the operator present; torque off while the scene changes. After any
-   abort (drag, voltage, stall) stop and let a person look before the next live run.
+1. Live arm motion only with the operator present; torque off while the scene changes. After any abort
+   (drag, voltage, stall) stop and let a person look before the next live run.
 2. One process per serial port. One heavy job (training, large eval) at a time (31 GB RAM).
 3. Joint arrays: radians in CMD order inside harness and sim; degrees only in `src/robot_manipulator/harness/units.py`.
 4. Results carry n and a 95 % interval; compare paired on the same seeds; report negative results (`so101-experiments`).
