@@ -12,6 +12,8 @@ whether learning (IL, then IL + RL) fixes that stage better than a fair scripted
 ## Files
 - `BLOG-NOTES.md`: gates, results and mistakes, from the first day.
 - `grasp_headroom.py`: paired evaluation of the existing grasp policies against scripted baselines.
+- `contact_check.py`: the same grasp comparison with soft (as shipped) and rigid finger contacts.
+- `bench.py`: open-table command transfer in the twin; one switch per factor (`why`, `check`, `contact`, `ladder`).
 - `panel_probe.py`: where the browser panel's simulated transfer works, and what a click on a tall object costs.
 - Panel: `src/robot_manipulator/assistant/` (`tracks/embodied-assistant`); grasp: `tracks/rig-autoreset`.
 
@@ -20,7 +22,11 @@ whether learning (IL, then IL + RL) fixes that stage better than a fair scripted
 - Fair scripted baseline `servo` in `grasp_headroom.py`: 42 % [36-49] / 12 % [8-17]. The older 22 % script aimed wrong.
 - `ppo_tilt_ft1M_s0` failed its gate; dropped.
 
+- Finger contacts in the twin are soft: median 8 mm of sinking. With rigid ones PPO keeps 77 %, `servo` drops to 39 %.
+
 ## Next
-1. User decides scene and held-out objects (`BLOG-NOTES.md`, benchmark proposal). No training before that.
-2. Explain why `servo` with exact detection lifts a cube only 22/42 while the panel places one 99 % of the time.
-3. Build the benchmark and the oracle ladder.
+1. Scene: open table (user, 2026-12-24). Held-out set: the user's own object list, still open; the six shapes named
+   `HELD_OUT` in `bench.py` were used for debugging and no longer count as a clean test.
+2. Done: factor study. A narrow jaw opening plus rigid fingers is the main loss (`BLOG-NOTES.md`). The bench script with
+   the true position places 86/100 seen shapes (development seeds 41000-41099, stiff fingers, friction 0.5-1.0).
+3. Ask the user for their prediction, then run the oracle ladder. No training before that.

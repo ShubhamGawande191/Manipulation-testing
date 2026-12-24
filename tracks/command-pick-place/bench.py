@@ -336,8 +336,13 @@ class Bench:
                 continue
             if np.linalg.norm(err) < 0.002:
                 break
-            p = np.clip(p + 0.6 * err, goal - 0.02, goal + 0.02)
-            self.joints(self.solve(p, pitch, roll))
+            new = np.clip(p + 0.6 * err, goal - 0.02, goal + 0.02)
+            try:
+                q = self.solve(new, pitch, roll)
+            except Abort:  # the correction is out of reach, the goal is not: keep the last one
+                break
+            p = new
+            self.joints(q)
         return p - goal
 
     def fingers(self, q, grip):
@@ -490,7 +495,7 @@ WHY = {
     "rig-like, stiff fingers": replace(RIG, solref=0.002),
 }
 BASE = Cfg()
-CHECK = {"seen, truth": BASE, "held out, truth": replace(BASE, objects="held_out")}
+CHECK = {"seen, truth": BASE}  # held-out shapes are not for debugging
 CONTACT = {
     f"solref {r}, {'full force' if q is None else 'bounded'}": replace(BASE, solref=r, squeeze=q)
     for r in (0.01, 0.004, 0.002)

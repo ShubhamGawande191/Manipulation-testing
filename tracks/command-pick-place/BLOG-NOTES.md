@@ -137,3 +137,28 @@ Another bug of ours: the script released to a fixed 46 mm gap, so a T-piece held
 the rig-like setup, both with the original soft fingers. A factor counts as a cause if it moves the paired rate by at
 least 15 points **and** Holm-corrected p < 0.05 over the 12 comparisons. My prediction: the narrow jaw opening is the
 largest single cause. Strongest alternative: no single factor does it and only the combination does (small errors that add up).
+
+**Result: the prediction was half right, and the main cause is an interaction I had not predicted.** Placed out of 100,
+paired seeds, true position known, Holm-corrected over 12 comparisons:
+
+| change | from | to | p |
+|---|---|---|---|
+| panel: narrow opening | 99 | 70 | 4e-8 (passes the gate) |
+| panel: randomised physics | 99 | 86 | 0.002 (under 15 points) |
+| panel: 6 mm detection noise | 99 | 90 | 0.04 (under 15 points) |
+| panel: size, yaw, aligned jaws, real speed, stiff fingers | 99 | 96-99 | 1 |
+| rig-like: stiff fingers | 92 | 41 | 1e-14 (passes the gate) |
+| rig-like: wide opening | 92 | 97 | 0.4 |
+
+After seeing this (exploratory, same seeds): rig-like with stiff fingers **and** a wide opening places 97. So a narrow
+opening costs 5 points with soft fingers and 56 with rigid ones. Mechanism: opening only 11 mm wider than the object per
+side, a small aiming error lands a finger on its top edge; a soft finger sinks through and still grips, a rigid one stops.
+The soft twin hid a grasp-planning error. A cheap rule follows: open wide unless neighbours forbid it.
+
+**What this does not explain:** the rig-like arm reaches 92 here, while the real rig environment gives the script about
+half. The remaining difference (tray, episode time limit, that environment's control) was not in the factor list.
+All of it assumes a finger friction of 1.0 and a perfect position. My pads + trim code added 14 unreachable aborts;
+most came from a sag correction asking for a point out of reach. Fixed after this run, so the row is not reported as a gain.
+
+Bench script after the fixes, true position, stiff fingers, friction 0.5-1.0: 86/100 [78-91] on seen shapes, fresh
+development seeds 41000-41099. This is a starting point for the ladder, not a result on unseen objects.

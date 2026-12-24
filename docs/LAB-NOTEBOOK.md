@@ -11,6 +11,10 @@ published scripted grasp (23 % [18-29]) aimed the IK tip, not the pads, and igno
 [36-49]; `ppo_2M_s0` 73 % [66-79] (81 vs 20, p = 7e-10). On unseen shapes: 12 % and 30 % [24-37]. The tilt candidate failed
 its gate. My first explanation (lifting before the jaws close) was wrong. Panel page fixed: Stop motion had no handler.
 
+**The twin's fingers are soft (same track).** They sink a median 8 mm into objects while gripping. With rigid contacts
+`ppo_2M_s0` keeps 77 %, the script falls from 51 to 39 % (n = 200). Soft contact hid a too-narrow jaw opening: 41 -> 97 of 100
+with rigid fingers when opened wide (exploratory). The shared model is unchanged; log penetration in grasp studies.
+
 ## 2026-12-23
 
 **On-Call, a notification remix: compose for the arm instead of speeding the arm up. Same caveat: the
