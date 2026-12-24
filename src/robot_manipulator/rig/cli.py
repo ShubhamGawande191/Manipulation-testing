@@ -3,6 +3,7 @@
 uv run rig hover-test --live      # stack check: HOME -> hover over the tray -> HOME -> park
 uv run rig probe --live           # find the tray floor height by encoder-stall contact
 uv run rig snapshot --live        # arm out of view -> overhead frame -> tray objects -> park
+uv run rig cube --place 0.25,0.05  # look only: find the black cube, check the command, draw it
 uv run rig pick --live            # scripted pick -> drop in the cylinder -> verify (demo generator)
 """
 
@@ -302,6 +303,79 @@ def pick(
         log.close()
         (out / "result.json").write_text(json.dumps(rec, indent=1))
         typer.echo(json.dumps(rec))
+
+
+@app.command()
+def cube(
+    place: str = typer.Option(None, help="destination x,y in the base frame (m)"),
+    place_px: str = typer.Option(None, help="or the destination as a workspace pixel u,v"),
+    policy: str = typer.Option("scripted", help="run dir of `sim-cube bc/ppo`, or 'scripted'"),
+    live: bool = typer.Option(False, "--live/--look"),
+    speed: float = typer.Option(0.4, help="1 = as trained (0.5 rad/s); start slow"),
+) -> None:
+    """Pick up the 24 mm black cube on the open table and put it at a point. One attempt per call.
+
+    Without --live nothing moves: one photo, the cube it finds, and whether the command is allowed.
+    With --live: stages 01-03 must have passed, and the operator types ENABLE for this attempt."""
+    import cv2
+
+    from robot_manipulator.cameras import camera_path
+    from robot_manipulator.rig import cube as rc
+    from robot_manipulator.sim.envs.cube_place import TABLE_Z, Scripted
+    from robot_manipulator.sim.train_cube import Policy
+    from robot_manipulator.vision.workspace import WorkspaceCamera, grab
+
+    if (place is None) == (place_px is None):
+        raise typer.BadParameter("give --place or --place-px")
+    cam = WorkspaceCamera.from_config()
+    if place is not None:
+        goal = np.array([float(v) for v in place.split(",")])
+    else:
+        goal = cam.pixel_to_plane([[float(v) for v in place_px.split(",")]], TABLE_Z)[0, :2]
+    out, shots = _run_dir("cube"), []
+
+    def photo():
+        shots.append(grab(camera_path("workspace")))
+        cv2.imwrite(str(out / f"photo{len(shots)}.jpg"), shots[-1])
+        return shots[-1]
+
+    if not live:
+        fix = rc.locate(photo, cam)
+        img = shots[-1].copy()
+        dot = cam.project([[*goal, TABLE_Z]])[0]
+        cv2.drawMarker(img, tuple(int(v) for v in dot), (0, 0, 255), cv2.MARKER_CROSS, 16, 2)
+        if fix is not None:
+            cv2.polylines(img, [np.round(fix.outline).astype(int)], True, (0, 0, 255), 1)
+        cv2.imwrite(str(out / "look.jpg"), img)
+        why = "no single cube found (is the arm in the way?)" if fix is None else None
+        why = why or rc.refuse(fix.xy, goal) or "ok"
+        typer.echo(f"{why}  cube {None if fix is None else fix.xy.round(3)}  -> {out / 'look.jpg'}")
+        return
+
+    from robot_manipulator.assistant.follower import position_issues, read_only, trial_issues
+    from robot_manipulator.rig.arm import RigAbort, RigArm
+
+    act = Scripted() if policy == "scripted" else Policy(policy)  # fail before torque, not after
+    issues = trial_issues()
+    with read_only() as backend:
+        issues += position_issues(backend._robot)
+    if issues:
+        raise typer.BadParameter("; ".join(issues))
+    typer.echo(f"One live attempt at {speed:.0%} speed with {policy}. Table clear except the cube?")
+    if input("Operator present, power switch in reach? Type ENABLE: ") != "ENABLE":
+        raise typer.Abort()
+    rec: dict = {"policy": policy, "speed": speed, "goal": goal.round(4).tolist()}
+    arm = RigArm(live=True)
+    try:
+        a = rc.attempt(arm, act, photo, goal, cam, speed)
+        np.savez(out / "trace.npz", **{k: np.array(v) for k, v in a.trace.items()})
+        rec.update({k: v for k, v in vars(a).items() if k != "trace"})
+    except RigAbort as e:
+        rec["result"] = f"abort: {e}. Look at the arm before the next attempt."
+    finally:
+        arm.close()
+        (out / "result.json").write_text(json.dumps(rec, indent=1, default=float))
+        typer.echo(json.dumps(rec, indent=1, default=float))
 
 
 if __name__ == "__main__":

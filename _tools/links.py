@@ -5,6 +5,8 @@ Usage (from the repo root):  python -I _tools/links.py [--all]
 - Markdown links `[text](path)` in every tracked .md file must point at an existing file or folder.
 - Backticked paths in the routing files (AGENTS.md, CONTEXT.md files, stage and track contracts)
   must exist too. Placeholders (`<ts>`, `*`, `{x}`, `NN_`) and command lines are skipped.
+- Paths that git ignores (`runs/`, `data/`) or that lie outside the repo (`/data/...`) exist on one
+  machine only: counted, not failed, or the check is red in every fresh clone and nobody reads it.
 - `--all` also checks backticked paths in every other .md file (noisy: notes quote old paths).
 
 Exit 0 when everything resolves, 1 otherwise. Standard library only.
@@ -48,6 +50,14 @@ def resolves(target: str, md: Path) -> bool:
     return any((base / target).exists() for base in (md.parent, ROOT))
 
 
+def is_local(target: str) -> bool:
+    """On one machine only: outside the repo, or ignored by git."""
+    if target.startswith("/"):
+        return True
+    cmd = ["git", "check-ignore", "-q", "--no-index", target]
+    return subprocess.run(cmd, cwd=ROOT, capture_output=True).returncode == 0
+
+
 def candidates(md: Path, check_ticks: bool) -> list[tuple[int, str]]:
     found: list[tuple[int, str]] = []
     in_fence = False
@@ -74,14 +84,17 @@ def candidates(md: Path, check_ticks: bool) -> list[tuple[int, str]]:
 
 def main(argv: list[str]) -> int:
     check_all = "--all" in argv
-    bad = 0
+    bad = local = 0
     files = tracked_md()
     for md in files:
         for n, target in candidates(md, check_all or is_routing(md)):
             if not resolves(target, md):
+                if is_local(target):
+                    local += 1
+                    continue
                 bad += 1
                 print(f"{md.relative_to(ROOT)}:{n}: missing {target}")
-    print(f"{len(files)} files checked, {bad} unresolved")
+    print(f"{len(files)} files checked, {bad} unresolved, {local} on another machine")
     return 1 if bad else 0
 
 

@@ -16,6 +16,13 @@ def test_contract_links_resolve():
     assert r.returncode == 0, r.stdout
 
 
+def test_link_check_still_catches_a_missing_file():
+    code = "import sys; sys.path.insert(0, '_tools'); import links; "
+    code += "print(links.is_local('runs/x'), links.is_local('src/no_such_file.py'))"
+    r = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True)
+    assert r.stdout.split() == ["True", "False"], r.stderr
+
+
 def test_track_index_is_fresh():
     r = _run("_tools/index.py", "--check")
     assert r.returncode == 0, r.stdout

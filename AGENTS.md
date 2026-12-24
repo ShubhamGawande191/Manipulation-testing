@@ -43,16 +43,19 @@ someone has usually studied it. Find the studies (GitHub issues first, then pape
 methods, criticise them (confounds, missing baselines, n, eval leaks), and form our hypothesis from
 their gaps. Run our own experiment only for the question the literature leaves open.
 
+Always, in every substantial task (detail: `_shared/ways-of-working.md`):
+- Improve the pipeline itself (skills, tools, checks, templates) so the next robot or task is faster; test, keep or prune.
+- Real fault in a framework, simulator or dataset: minimal repro, fix, test; the user sees each PR before it goes out.
+- Look for public real-robot deployment data before collecting or simulating; check licence and raw episodes first.
+
 ## Hard rules
 
 1. Live arm motion only with the operator present; torque off while the scene changes. After any
    abort (drag, voltage, stall) stop and let a person look before the next live run.
 2. One process per serial port. One heavy job (training, large eval) at a time (31 GB RAM).
 3. Joint arrays: radians in CMD order inside harness and sim; degrees only in `src/robot_manipulator/harness/units.py`.
-4. Results carry n and a 95 % interval; compare paired on the same seeds; report negative results
-   (`so101-experiments` skill).
+4. Results carry n and a 95 % interval; compare paired on the same seeds; report negative results (`so101-experiments`).
 5. Commit or push only when asked. The GitHub repo is public: private notes stay in gitignored
    `third_party/` and `.colony/tasks.private.yaml`. Never print secrets from `.env`.
 6. No probe scripts in the repo root. Never reintroduce OpenClaw/CMDOP.
-7. Nothing moves to the next stage until the last one's check passes (`check.md`, first line
-   `pass` or `fail: <why>`).
+7. Nothing moves to the next stage until the last one's check passes (`check.md`: `pass` or `fail: <why>`).
