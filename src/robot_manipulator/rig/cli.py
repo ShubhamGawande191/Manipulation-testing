@@ -312,11 +312,13 @@ def cube(
     policy: str = typer.Option("scripted", help="run dir of `sim-cube bc/ppo`, or 'scripted'"),
     live: bool = typer.Option(False, "--live/--look"),
     speed: float = typer.Option(0.4, help="1 = as trained (0.5 rad/s); start slow"),
+    tries: int = typer.Option(1, min=1, max=3, help="after a miss: new photo, corrected aim"),
 ) -> None:
-    """Pick up the 24 mm black cube on the open table and put it at a point. One attempt per call.
+    """Pick up the 24 mm black cube on the open table and put it at a point. One command per call.
 
     Without --live nothing moves: one photo, the cube it finds, and whether the command is allowed.
-    With --live: stages 01-03 must have passed, and the operator types ENABLE for this attempt."""
+    With --live: stages 01-03 must have passed, and the operator types ENABLE for this command
+    and stays for all its tries; an abort ends it."""
     import cv2
 
     from robot_manipulator.cameras import camera_path
@@ -361,15 +363,25 @@ def cube(
         issues += position_issues(backend._robot)
     if issues:
         raise typer.BadParameter("; ".join(issues))
-    typer.echo(f"One live attempt at {speed:.0%} speed with {policy}. Table clear except the cube?")
+    typer.echo(
+        f"Up to {tries} live tries at {speed:.0%} speed with {policy}. Table clear except the cube?"
+    )
     if input("Operator present, power switch in reach? Type ENABLE: ") != "ENABLE":
         raise typer.Abort()
-    rec: dict = {"policy": policy, "speed": speed, "goal": goal.round(4).tolist()}
+    rec: dict = {"policy": policy, "speed": speed, "goal": goal.round(4).tolist(), "tries": []}
     arm = RigArm(live=True)
+
+    def keep(a) -> None:
+        rec["tries"].append({k: v for k, v in vars(a).items() if k != "trace"})
+        np.savez(
+            out / f"trace{len(rec['tries'])}.npz", **{k: np.array(v) for k, v in a.trace.items()}
+        )
+
     try:
-        a = rc.attempt(arm, act, photo, goal, cam, speed)
-        np.savez(out / "trace.npz", **{k: np.array(v) for k, v in a.trace.items()})
-        rec.update({k: v for k, v in vars(a).items() if k != "trace"})
+        done = rc.attempts(arm, act, photo, goal, cam, speed, tries, report=keep)
+        if len(done) > len(rec["tries"]):  # refused before moving
+            keep(done[-1])
+        rec["result"] = done[-1].result
     except RigAbort as e:
         rec["result"] = f"abort: {e}. Look at the arm before the next attempt."
     finally:
