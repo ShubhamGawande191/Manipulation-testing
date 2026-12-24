@@ -139,7 +139,8 @@ def train(a: argparse.Namespace, extra: list[str]) -> int:
         cmd += ["--resume=true", f"--config_path={local}/pretrained_model/train_config.json"]
     else:
         cmd += ["--policy.push_to_hub=false", f"--dataset.repo_id=local/{a.data.name}"]
-    cmd += [f"--dataset.root={a.data}", *extra]
+    # LeRobot 0.7.1 tracks by default and syncs to a Hugging Face Space if logged in: stay local
+    cmd += ["--trackio.push_to_hub=false", f"--dataset.root={a.data}", *extra]
     print(" ".join(map(str, cmd)), flush=True)
     proc = subprocess.Popen(cmd, start_new_session=True)
     stopped = False
