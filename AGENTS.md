@@ -17,7 +17,7 @@ ICM (numbered stages, one contract per working folder, state on disk). Code live
 | See what was tried, kept or reverted (and open issues) | `ledger.jsonl`, `tracks/<track>/issues/` (written by the research-harness CLI) |
 | See or update the to-do list | `.colony/tasks.yaml` |
 | Start a new stage, track or check | `_templates/` |
-| Check links / rebuild indexes | `python -I _tools/links.py`, `python -I _tools/index.py` |
+| Check links / rebuild indexes / security holes in uv.lock | `python -I _tools/links.py`, `python -I _tools/index.py`, `python -I _tools/audit.py` |
 | Try a new idea (draft, test, keep or remove) / prune clutter | `.claude/skills/draft-verifier/SKILL.md`, `python -I _tools/prune.py` |
 | Research loop (issues, ledger, packets, Colab, prune) | `~/Desktop/research-harness/AGENTS.md` (separate private repo) |
 | Code, tests, configs | `src/robot_manipulator/`, `tests/`, `config/` |
