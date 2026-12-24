@@ -4,6 +4,13 @@ Dated entries: what we tried, what came out (with n and intervals), what was wro
 decided what we did. This is the raw material for the blog posts; the runbook holds the procedures,
 `.colony/tasks.yaml` holds what's next. Negative results and our own mistakes go in here too.
 
+## 2026-12-24
+
+**Grasp baselines re-measured (track `command-pick-place`, details in its `BLOG-NOTES.md`; twin, n = 200 paired).** The
+published scripted grasp (23 % [18-29]) aimed the IK tip, not the pads, and ignored sag. A fair script reaches 42 %
+[36-49]; `ppo_2M_s0` 73 % [66-79] (81 vs 20, p = 7e-10). On unseen shapes: 12 % and 30 % [24-37]. The tilt candidate failed
+its gate. My first explanation (lifting before the jaws close) was wrong. Panel page fixed: Stop motion had no handler.
+
 ## 2026-12-23
 
 **On-Call, a notification remix: compose for the arm instead of speeding the arm up. Same caveat: the

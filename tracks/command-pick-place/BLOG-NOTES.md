@@ -19,3 +19,73 @@ arm (10000..10199), paired, exact McNemar. CPU only. Seen objects = the five PPO
 
 Strongest alternative explanation for a small PPO gain: PPO's advantage is only that it waits for contact, which one
 line of script also does. Limits: one training seed per policy, a single twin, primitives only.
+
+## 2026-12-24: results. My explanation was wrong, the baseline was still unfair
+
+Added after the smoke run and before reading any result below: a third script, `servo`. It aims the finger pads
+instead of the IK tip, cancels the arm's sag using the encoder feedback PPO also sees, and settles before closing.
+Tuned with one revision on seeds 20000-20049, then frozen and run once on the registered seeds.
+
+Success out of 200 (Wilson 95 %):
+
+| condition | published script | + waits for jaws | + aims and settles (`servo`) | `ppo_2M_s0` | `ppo_tilt_ft1M_s0` |
+|---|---|---|---|---|---|
+| seen shapes | 46, 23 % [18-29] | 43, 22 % [16-28] | 85, 42 % [36-49] | 146, 73 % [66-79] | 132, 66 % [59-72] |
+| pitch cap 70 deg | - | 35, 18 % [13-23] | 65, 32 % [26-39] | 126, 63 % [56-69] | 128, 64 % [57-70] |
+| pitch cap 60 deg | - | 28, 14 % [10-19] | 40, 20 % [15-26] | 81, 40 % [34-47] | 91, 46 % [39-52] |
+| exact detection | - | 82, 41 % [34-48] | 124, 62 % [55-68] | 159, 80 % [73-85] | 140, 70 % [63-76] |
+| unseen shapes | 23, 12 % [8-17] | 22, 11 % [7-16] | 24, 12 % [8-17] | 60, 30 % [24-37] | 51, 26 % [20-32] |
+
+Paired (only first vs only second succeeded): wait vs published 2 vs 5, p = 0.45. Servo vs wait 56 vs 14,
+p = 4e-7. PPO vs servo 81 vs 20, p = 7e-10 (exact detection 56 vs 21, p = 8e-5; unseen 47 vs 11, p = 2e-6).
+Tilt vs base: no cap 13 vs 27, p = 0.04; 70 deg 22 vs 20; 60 deg 29 vs 19, p = 0.19.
+
+Gates:
+- Waiting for the jaws: **failed, my hypothesis is refuted.** The early lift is real but costs nothing measurable.
+  Aim and sag were the handicap. `servo` is the scripted baseline from now on; PPO's fair lead is about 30 points, not 50.
+- Tilt candidate: **failed** (+5 at 60 deg, -7 without a cap). Dropped; `ppo_2M_s0` stays.
+- Localisation: +20 points for the script (61 vs 22, p = 2e-5), +6 for PPO (32 vs 19, p = 0.09, under the gate). PPO
+  has already learned to absorb much of the detection error. (Same target object in only 139 of 200 pairs.)
+- Unseen shapes: PPO keeps less than half its rate, and gets 0/55 on a 12 mm thick stick. Part of this is not
+  "generalisation": the grasp height is fixed at 12 mm above the floor, the top of the stick and slab (also 12 mm).
+  Object height is not in the observation.
+
+Not explained yet: the panel places its cube 99 % of the time, `servo` with exact detection lifts a cube 22/42. The panel
+opens the jaws fully, moves slowly, has no randomisation, tray or neighbours. Until this is understood `servo` is
+**not** an oracle, and "headroom for learning" is not measured. MuJoCo-unstable episodes count as failures: 12-15 of 200
+on seen shapes, 40-46 on unseen ones, so the unseen column needs a rerun at the 1 ms step.
+Checks: the `wait` arms rerun on a second machine gave the same outcome in 999 of 1000 episodes. One training seed per policy.
+
+Panel (`panel_probe.py`, n = 200 marker pairs): plan 99 %, placed 99 % [96-100], median error 1 mm, but its cube is
+created exactly at the marker. Geometry of a real click: the ray is intersected with the table, so clicking the top of a
+24 mm object lands 6-16 mm off, 50 mm 13-36 mm, 100 mm 28-80 mm. The physical planner corrects this for its known cube
+only. **For unknown objects, height is a perception output, not a detail.**
+Bug fixed: the page script died at load (`stopped` read before its declaration), so the simulation controls, find-cube,
+recording, encoder reads and the on-screen Stop motion button had no handlers. The Python tests never loaded the page.
+
+## Benchmark proposal (draft, waiting for the user)
+
+**Command** (one JSON for panel, sim and policies): `camera`, `frame_id`, `pick_px` or `pick_mask`, `place_px`, optional
+`text`. Pixels, not object names or poses: it is the only input that exists for an unknown object.
+
+**Scene:** open table (option: the tray), 1-6 objects, target and destination drawn per seed, rendered through the
+calibrated workspace camera with its lens distortion. Factors changed one at a time: clutter count, spacing, lighting.
+**Objects:** train and held-out sets split by shape family, not by size of the same shape, frozen before any training.
+
+**Score each stage given that the previous one passed:** chosen (the object under the command) -> localised (centre
+within 10 mm, height within 5 mm) -> grasped (30 mm lift) -> carried -> placed (within 20 mm, released, at rest);
+plus neighbours moved > 10 mm. n = 200 paired seeds per arm.
+
+**Oracle ladder:** replace one stage at a time with the true state. The gap each swap closes is the most that stage
+can give, whatever we train.
+
+| arm | choose | localise | grasp |
+|---|---|---|---|
+| panel as it is | click | ray to table | fixed cube |
+| scripted | mask | mask + height | `servo` |
+| + true pose | mask | truth | `servo` |
+| + learned grasp | mask | mask + height | `ppo_2M_s0` |
+| oracle | truth | truth | best grasp found by search in sim |
+
+Go to IL when the oracle beats the scripted arm by >= 15 points on held-out objects; go to IL + RL only if IL also leaves
+>= 10. If the largest gap is choose or localise, work on perception instead.
