@@ -299,3 +299,29 @@ angles do not. `transfer_cube` is in the bimanual release and was not used.
 - Block stacking: of 218 failed policy episodes only 81 contain a hold of 1 s or more, and 1 of those loses its grip.
   On real arms the grasp is where it fails, not the carrying. (Holds are inferred from the jaw being stopped at least
   4 deg short of its target, so thin objects can be missed.) This points the next RL question at grasping and trying again.
+
+## Oracle ladder on fresh shapes: gate and predictions, written before the run
+
+**Question:** on shapes never used for debugging, what holds the script back: knowing where the object is, or how to grip it?
+**User's prediction:** perfect location helps more. **Mine:** perfect grasp, because a wide opening forgives a few millimetres
+while the script only ever tries the short side at one height.
+
+`bench.py ladder --n 200 --seed 60000`, paired, rigid fingers, friction 0.5-1.0, one object, eight new shape families
+(`FRESH`: spool, plus, hexnut, egg, dumbbell, step, bottle, channel), frozen in the commit that adds this text.
+
+| arm | location | grasp |
+|---|---|---|
+| script | image outline, height assumed 24 mm, 4 mm calibration error per axis | short side, one height |
+| + perfect location | true centre and height, outline still from the image | same |
+| + perfect grasp | as script | best of 8 (4 jaw angles x 2 heights), aimed at the **estimated** centre |
+| + both | true | best of 8 |
+| + retries only | as script | the script's grasp, 8 tries jittered by 1 mm and 2 deg |
+| + location + outline | true centre, height and outline | same as script |
+
+- **Who was right:** compare "+ perfect location" with "+ perfect grasp" on the same seeds, McNemar p < 0.05; else undecided.
+- **Strongest alternative for a grasp gain:** best of 8 wins by luck. So the grasp stage counts as learnable only for what
+  "+ perfect grasp" gains **over "+ retries only"**.
+- **What it decides:** work on the stage that gains at least 15 points (grasp: over retries). Both: the larger first.
+  Neither: no learning on this scene. Learned grasps start only if the grasp stage passes, and only with the user's go.
+- **Limits known now:** the 4 mm is assumed, not measured on this camera; the mask is the simulator's, so segmentation
+  mistakes are left out, and both favour the script; the best of 8 is a lower bound on a perfect grasp.

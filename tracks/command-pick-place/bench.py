@@ -30,6 +30,7 @@ from robot_manipulator.sim.randomize import DRConfig
 TABLE = -0.0275
 REACH = np.array([[0.16, -0.14], [0.29, 0.14]])  # the physical planner's box (assistant.transfer)
 HOVER = 0.09
+TRIES = 8  # grasps an oracle may try: 4 jaw angles x 2 heights
 G = mujoco.mjtGeom
 
 
@@ -65,6 +66,34 @@ HELD_OUT = {
     ),
 }
 
+# New shape families for the ladder, frozen 2026-12-24 before any run on them. Not for debugging.
+_HEX = [
+    _part(G.mjGEOM_BOX, 0.016, 0.00924, 0.012, quat=(np.cos(a / 2), 0, 0, np.sin(a / 2)))
+    for a in (0, np.pi / 3, 2 * np.pi / 3)
+]
+FRESH = {
+    "spool": (
+        [_part(CAN, 0.02, 0.003, at=(0, 0, z)) for z in (-0.015, 0.015)]
+        + [_part(CAN, 0.01, 0.015)],
+        0.03,
+    ),
+    "plus": ([box(0.028, 0.008, 0.009), box(0.008, 0.028, 0.009)], 0.03),
+    "hexnut": (_HEX, 0.05),
+    "egg": ([_part(EGG, 0.028, 0.018, 0.018)], 0.04),
+    "dumbbell": (
+        [_part(BALL, 0.014, at=(x, 0, 0)) for x in (-0.025, 0.025)]
+        + [_part(PILL, 0.006, 0.02, quat=LYING)],
+        0.04,
+    ),
+    "step": ([box(0.025, 0.018, 0.008), box(0.0125, 0.018, 0.008, at=(-0.0125, 0, 0.016))], 0.04),
+    "bottle": ([_part(CAN, 0.016, 0.025), _part(CAN, 0.007, 0.01, at=(0, 0, 0.035))], 0.05),
+    "channel": (
+        [box(0.025, 0.02, 0.004)]
+        + [box(0.025, 0.004, 0.01, at=(0, y, 0.014)) for y in (-0.016, 0.016)],
+        0.03,
+    ),
+}
+
 
 def make_model(objects: dict, timestep: float) -> mujoco.MjModel:
     spec = mujoco.MjSpec.from_file(str(ASSET_DIR / "scene_bench.xml"))
@@ -95,9 +124,9 @@ def make_model(objects: dict, timestep: float) -> mujoco.MjModel:
 
 @dataclass(frozen=True)
 class Cfg:
-    objects: str = "seen"  # seen | held_out | one object's name
+    objects: str = "seen"  # seen | held_out | fresh | one object's name
     clutter: int = 0  # distractors
-    see: str = "truth"  # truth | mask+height | mask | click
+    see: str = "truth"  # truth | centre | mask+height | mask | click
     noise: float = 0.0  # m, extra detection error (sd per axis)
     aim: str = "pads"  # pads | tip: what is steered onto the object
     align: bool = True  # turn the jaws across the short side
@@ -110,6 +139,7 @@ class Cfg:
     solref: float = 0.002  # s, finger contact time constant (the shared model has 0.01)
     squeeze: float = 0.25  # rad commanded past the stalled jaw; None closes with full force
     friction: tuple = (0.5, 1.0)  # finger on object, assumed: measure it on the real fingers
+    grasp: str = "script"  # script | oracle: best of TRIES | retry: script's grasp, TRIES jitters
 
 
 class Abort(Exception):
@@ -119,8 +149,8 @@ class Abort(Exception):
 class Bench:
     def __init__(self, cfg: Cfg):
         self.cfg = cfg
-        pool = {**SEEN, **HELD_OUT}
-        self.objects = {"seen": SEEN, "held_out": HELD_OUT}.get(cfg.objects) or {
+        pool = {**SEEN, **HELD_OUT, **FRESH}
+        self.objects = {"seen": SEEN, "held_out": HELD_OUT, "fresh": FRESH}.get(cfg.objects) or {
             cfg.objects: pool[cfg.objects]
         }
         self.m = make_model(self.objects, cfg.timestep)
@@ -251,11 +281,11 @@ class Bench:
             ys, xs = np.nonzero(self.mask())
             if len(xs) < 20:
                 raise Abort("not_visible")
-            z = {"mask+height": height / 2, "mask": 0.015, "click": 0.0}[c.see]
+            z = {"mask+height": height / 2, "mask": 0.015, "centre": 0.015, "click": 0.0}[c.see]
             uv = np.c_[xs, ys].astype(float)
             o, r = self.cam_rays(uv.mean(0, keepdims=True) if c.see == "click" else uv)
             xy = (o + r * ((TABLE + z - o[2]) / r[:, 2])[:, None])[:, :2]
-            if c.see != "mask+height":
+            if c.see not in ("mask+height", "centre"):
                 height = 0.024  # nothing measured: the panel's cube
         if c.see == "click":
             est = dict(xy=xy[0], long=0.024, short=0.024, angle=0.0)
@@ -263,6 +293,9 @@ class Bench:
             (x, y), (w, h), ang = cv2.minAreaRect((1000 * xy).astype(np.float32))
             est = dict(xy=np.array([x, y]) / 1000, long=max(w, h) / 1000, short=min(w, h) / 1000)
             est["angle"] = np.radians(ang + (90 if w < h else 0))
+        if c.see == "centre":  # true centre and height, outline still from the image
+            box = cv2.minAreaRect((1000 * pts[:, :2]).astype(np.float32))
+            est["xy"] = np.array(box[0]) / 1000
         est["xy"] = est["xy"] + self.see_rng.normal(0, 1, 2) * c.noise
         est["height"] = height
         return est
@@ -393,6 +426,17 @@ class Bench:
         return pitch, roll, p, level
 
     def grasp(self, e):
+        """The script's plan, or with ``self.turn`` a grasp turned and raised by that much."""
+        if self.turn is None:
+            return self.script_grasp(e)
+        turn, up = self.turn
+        t = e["angle"] + np.pi / 2 + turn
+        width = abs(e["short"] * np.cos(turn)) + abs(e["long"] * np.sin(turn))
+        plan = self.plan(e["xy"], e["height"], t, min(width, 0.06))
+        plan[2][2] += up
+        return (*plan, t)
+
+    def script_grasp(self, e):
         """Best plan over the allowed jaw directions: across the short side, or either side when
         the outline is nearly square; the one with the most level fingers wins."""
         if not self.cfg.align:
@@ -412,6 +456,22 @@ class Bench:
 
     # -------------------------------------------------------------- one attempt
     def run(self, seed: int) -> dict:
+        """One seed. The oracle replays the same seed (same physics, same estimate) per grasp."""
+        row, first = None, None
+        for k in range(1 if self.cfg.grasp == "script" else TRIES):
+            self.turn, self.jitter = None, np.zeros(3)
+            if k and self.cfg.grasp == "oracle":
+                self.turn = (np.pi / 4 * (k % 4), 0.006 * (k // 4))
+            elif k:
+                sd = [0.001, 0.001, np.radians(2)]
+                self.jitter = np.random.default_rng([seed, 100 + k]).normal(0, sd)
+            row = self.attempt(seed)
+            first = first or row
+            if row["end"] == "placed":
+                return dict(row, tries=k + 1)
+        return dict(first, tries=TRIES)
+
+    def attempt(self, seed: int) -> dict:
         self.reset(seed)
         true = self.points(self.target)
         (tx, ty), _, _ = cv2.minAreaRect((1000 * true[:, :2]).astype(np.float32))
@@ -420,6 +480,7 @@ class Bench:
             e = self.perceive()
             row["loc_mm"] = round(1000 * float(np.linalg.norm(e["xy"] - [tx / 1000, ty / 1000])), 1)
             row["height_mm"] = round(1000 * float(e["height"] - true[:, 2].max() + TABLE), 1)
+            e["xy"], e["angle"] = e["xy"] + self.jitter[:2], e["angle"] + self.jitter[2]
             self.transfer(e)
             row["end"] = "placed"
         except Abort as err:
@@ -502,11 +563,16 @@ CONTACT = {
     for q in (None, 0.25)
 }
 STEP = {f"{1000 * t:g} ms step": replace(BASE, timestep=t) for t in (0.001, 0.0005)}
+EYES = Cfg(
+    "fresh", see="mask", noise=0.004
+)  # one camera: outline, assumed height, 4 mm calibration
 LADDER = {
-    f"{o}/{k}/{see}": Cfg(o, clutter=k, see=see)
-    for o in ("seen", "held_out")
-    for k in (0, 4)
-    for see in ("click", "mask", "mask+height", "truth")
+    "script": EYES,
+    "+ perfect location": replace(EYES, see="centre", noise=0.0),
+    "+ perfect grasp": replace(EYES, grasp="oracle"),
+    "+ both": replace(EYES, see="centre", noise=0.0, grasp="oracle"),
+    "+ retries only (luck)": replace(EYES, grasp="retry"),
+    "+ location + outline": replace(EYES, see="truth", noise=0.0),
 }
 
 
@@ -554,6 +620,9 @@ if __name__ == "__main__":
     ap.add_argument("--seed", type=int, required=True)
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--out")
+    ap.add_argument("--objects", help="override the object set, e.g. seen for a dry run")
     a = ap.parse_args()
     arms = dict(why=WHY, check=CHECK, contact=CONTACT, step=STEP, ladder=LADDER)[a.what]
+    if a.objects:
+        arms = {k: replace(c, objects=a.objects) for k, c in arms.items()}
     study(arms, a.n, a.seed, a.workers, a.out)
