@@ -390,3 +390,28 @@ opposite edges, may grip off centre); `level + second look` (up to 3 tries, new 
 - **My prediction:** level helps most, flat grip adds a little, second look adds under 5 points because most misses repeat.
 - **Strongest alternative for a gain:** the rule was fitted to the development shapes. That is what the new set tests.
 - Development, for reference: script 81, level 86, + flat 93, + flat + second look 95 of 100.
+
+### Result on the eight new shapes: 60 % to 90 %, without learning
+
+n = 200 paired, seeds 61000-61199, sim only, 4 mm camera error.
+
+| arm | placed | median time per success |
+|---|---|---|
+| script | 60 % [54-67] | 18 s |
+| level | 79 % [73-84] | 16 s |
+| level + flat grip | 79 % [73-84] | 17 s |
+| level + second look | 84 % [79-89] | 21 s |
+| level + blind retry | 74 % [67-79] | 16 s |
+| level + flat + second look | **90 % [86-94]** | 22 s |
+
+- **Main gate passed:** full version over script +30 points [23, 38], 66 won 6 lost, p = 7e-14. At 90 % the rule written before
+  the run says: go to clutter, not to training, on this scene.
+- **Level jaws: kept.** +18.5 [12, 26], p = 1e-6. A planner fix, not a cleverer grip.
+- **Second look: kept.** +5.5 [2, 9.5], p = 0.015, and +11 over blind retries. Costs about 5 s per median success.
+- **Flat grip alone: fails its gate,** 16 won 16 lost. It helped in development (+7), so that part was fitted to those
+  shapes. Together with the second look it does score higher than the second look alone (181 vs 169, 23 won 11 lost, p = 0.06), but
+  that comparison was not planned. The full version was tested as one piece and passed as one piece.
+- **Blind retries hurt:** -5.5 [-9.5, -2], p = 0.007. The jaw encoder takes a thin key for nothing and the robot lets it go
+  (key 7/18 with one try, 0/18 with blind retries). Trying again without looking is worse than not trying again.
+- My predictions: level helps most (right), flat adds a little (wrong), second look under 5 points (just wrong).
+- Weakest shapes for the full version: tee 13/21, key 15/18. Simulated mask, one object, friction assumed.

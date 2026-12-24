@@ -46,4 +46,6 @@ whether learning (IL, then IL + RL) fixes that stage better than a fair scripted
    alone 86 %. Choosing the grip is worth +9 over luck, under the 15-point gate: no training on this scene.
 4. Measure the real camera's error on the table (needs the user and the camera). Above about 8 mm per axis,
    location becomes the weak stage.
-5. Try a jaw-angle rule and a second look after a miss, on new shapes; then clutter and the user's own objects.
+5. Done: `bench.py twice`, eight new shapes, n = 200. Level jaws + flat-edge grip + second photo: 60 -> 90 %. Blind retries
+   on the jaw encoder lower the rate. No training on single objects.
+6. Next scene: clutter (gate first); then the user's own objects.

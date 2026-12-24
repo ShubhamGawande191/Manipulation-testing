@@ -37,6 +37,10 @@ with rigid fingers when opened wide (exploratory). The shared model is unchanged
 with perfect location 80 %, with the best of 8 grips 96 %; 8 tries of the same grip already give 86 %. So +9 points for choosing
 the grip, under the 15-point gate for training. Assumes 4 mm camera error; from about 8 mm location matters as much.
 
+**Smarter grip without learning (same track, 8 new shapes, n = 200 paired):** 60 % -> 90 % [86-94]. Straightening the wrist on the
+way down gives +18 points, a new photo after a miss +5.5. Retrying on the jaw encoder alone **lowers** it by 5.5: thin objects
+read as empty jaws and are let go.
+
 ## 2026-12-23
 
 **On-Call, a notification remix: compose for the arm instead of speeding the arm up. Same caveat: the
