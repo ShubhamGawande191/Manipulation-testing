@@ -151,8 +151,8 @@ paired seeds, true position known, Holm-corrected over 12 comparisons:
 | rig-like: wide opening | 92 | 97 | 0.4 |
 
 After seeing this (exploratory, same seeds): rig-like with stiff fingers **and** a wide opening places 97. So a narrow
-opening costs 5 points with soft fingers and 56 with rigid ones. Mechanism: opening only 11 mm wider than the object per
-side, a small aiming error lands a finger on its top edge; a soft finger sinks through and still grips, a rigid one stops.
+opening costs 5 points with soft fingers and 56 with rigid ones. Mechanism (corrected 2026-12-24: 1.6 mm per side, not 11): opening only
+slightly wider than the object, a small aiming error lands a finger on its top edge; a soft finger sinks through and still grips, a rigid one stops.
 The soft twin hid a grasp-planning error. A cheap rule follows: open wide unless neighbours forbid it.
 
 **What this does not explain:** the rig-like arm reaches 92 here, while the real rig environment gives the script about
@@ -426,3 +426,39 @@ Full tables: `issues/001-learned-regrasp.md`, `issues/002-pushed-cube-rule.md`. 
 - It found that empty fingers push the cube away: moved more than 3 mm along them, it was on that side 95-97 % of the time.
 - RL 87 and 80 % on the second try, regression 90 and 84 %, rule 77 and 72 % (two tests, 191 and 152 misses). The simulator knows
   the true offset, so regression has a label; RL has to find it by trial. RL would be the tool where no such label exists.
+
+## Clutter: gate written before the run
+
+**Correction first.** I wrote that the "narrow" opening left 11 mm per side. That number came from `GRIP_TABLE` in
+`rig/scripted.py`. The finger meshes, which the simulator uses, leave **1.6 mm** per side (24 mm and 35 mm cubes). The
+conclusion stands and is easier to understand now; which of the two tables fits the real gripper is still not measured.
+
+**What is known.** GRAB ([arXiv 2602.18835](https://arxiv.org/abs/2602.18835), 1,750 real grasps, UR10, planner with collision checks):
+over 70 % of failures are physical contact, collisions with neighbours under 10 %. Their planner already avoids neighbours
+and they score picks, so it does not say what a wide-opening gripper loses, or what it does to the things around.
+
+**Scene:** target plus 4 neighbours, 4-30 mm free between their bounding circles, objects drawn by a generator (`random_shapes`,
+1-3 parts each). Every arm has the same layout, target, destination and camera error; "alone" is that layout without neighbours.
+**Already settled in development:** neighbours do not hide anything from the overhead camera (100 layouts, at least 99 % of
+the target visible), so there is no "hidden" arm. This holds for objects side by side, not for piles.
+
+| arm | |
+|---|---|
+| alone | the 90 % method, neighbours removed |
+| 4 near | same method, does not know about neighbours |
+| 4 near, true position | same, without camera error |
+| plan around | also picks jaw angle and opening so that the fingers come down on free table |
+| plan around, true position | same, without camera error |
+
+`bench.py clutter --objects random:2 --n 200 --seed 62000`; development was `random:1`, seeds 44000-44059.
+**Main measure: placed and no neighbour moved by more than 10 mm** (a pick that scatters the table is not a success at home).
+- Plan around is kept if it beats "4 near" by at least 10 points on the main measure, p < 0.05.
+- Clutter is called solved for this scene if plan around is within 5 points of "alone" (upper end of the 95 % interval of the
+  loss under 10). If it loses more, the rest is the first real candidate for learning.
+- Does camera error matter more once the jaws open less? Yes if true position adds at least 5 points to plan around, p < 0.05.
+- My predictions: neighbours cost little on "placed" and a lot on "placed and clean"; planning recovers most of it; true
+  position now helps a little (3-5 points).
+- Strongest alternative for a planning gain: it only avoids damage by picking worse grips; then "placed" must fall.
+- Development (n = 60): placed 87 / 83 / 80 / 90 / 88 %, placed and clean 52 / 34 / 32 / 52 / 52 of 60.
+- Known fault: in 5-12 % of runs the simulator blows up while an object is pinched. Half the time step, more solver iterations,
+  other cones and added inertia did not cure it. They count as failures; the comparison is repeated without those seeds.

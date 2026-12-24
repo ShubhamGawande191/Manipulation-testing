@@ -30,6 +30,10 @@ from robot_manipulator.sim.randomize import DRConfig
 TABLE = -0.0275
 REACH = np.array([[0.16, -0.14], [0.29, 0.14]])  # the physical planner's box (assistant.transfer)
 HOVER = 0.09
+# free gap between the fingertip meshes at each jaw angle (not rig.scripted.GRIP_TABLE, which says
+# up to 18 mm more; which one is right for the real gripper is not measured yet)
+GAP_RAD = np.array([0.05, 0.2, 0.4, 0.8, 1.2, 1.78])
+GAP_M = np.array([0.0018, 0.0072, 0.0146, 0.0302, 0.0462, 0.0687])
 TRIES = 8  # grasps an oracle may try: 4 jaw angles x 2 heights
 G = mujoco.mjtGeom
 
@@ -127,6 +131,41 @@ FRESH2 = {
 }
 
 
+def random_shapes(seed: int, n: int = 16) -> dict:
+    """n random objects of 1-3 rounded or square parts that this gripper can hold: an endless
+    supply of shapes nobody has looked at. Largest outline side 25-75 mm, height 10-45 mm."""
+    rng, out = np.random.default_rng([seed, 77]), {}
+    while len(out) < n:
+        h, parts = rng.uniform(0.005, 0.02), []
+        for k in range(rng.integers(1, 4)):
+            a = rng.uniform(0, np.pi) if k else 0.0
+            at = (*(rng.uniform(-0.018, 0.018, 2) if k else (0, 0)), 0)
+            long, half = rng.uniform(0.01, 0.034), rng.uniform(0.005, 0.02)
+            kind = rng.integers(3)
+            if kind == 0:
+                quat = (np.cos(a / 2), 0, 0, np.sin(a / 2))
+                parts.append(_part(G.mjGEOM_BOX, long, half, h, at=at, quat=quat))
+            elif kind == 1:
+                parts.append(_part(CAN, half, h, at=at))
+            else:
+                parts.append(_part(EGG, max(half, 0.008), max(half, 0.008), h, at=at))
+        xy = []
+        for kind, size, at, quat in parts:
+            u = np.linspace(0, 2 * np.pi, 40)
+            c = np.c_[np.cos(u), np.sin(u)]
+            if kind == G.mjGEOM_BOX:
+                c = np.array([[1, 1], [1, -1], [-1, -1], [-1, 1]], float) * size[:2]
+                a = 2 * np.arctan2(quat[3], quat[0])
+                c = c @ np.array([[np.cos(a), np.sin(a)], [-np.sin(a), np.cos(a)]])
+            else:
+                c = c * size[0]
+            xy.append(c + at[:2])
+        _, wh, _ = cv2.minAreaRect((1000 * np.vstack(xy)).astype(np.float32))
+        if min(wh) < 45 and 25 < max(wh) < 75 and min(wh) > 10:
+            out[f"r{seed}_{len(out)}"] = (parts, rng.uniform(0.015, 0.05))
+    return out
+
+
 def make_model(objects: dict, timestep: float) -> mujoco.MjModel:
     spec = mujoco.MjSpec.from_file(str(ASSET_DIR / "scene_bench.xml"))
     for g in spec.geoms:
@@ -157,7 +196,12 @@ def make_model(objects: dict, timestep: float) -> mujoco.MjModel:
 @dataclass(frozen=True)
 class Cfg:
     objects: str = "seen"  # seen | held_out | fresh | fresh2 | dev | one object's name
-    clutter: int = 0  # distractors
+    clutter: int = 0  # neighbours, placed close around the target
+    gap: tuple = (0.004, 0.03)  # m, free space between the target's and a neighbour's circles
+    blocks: str = (
+        "both"  # what neighbours do: both | view (photo) | touch (contact) | none (same layout)
+    )
+    room: str = "ignore"  # ignore | plan: choose grip and opening to miss the neighbours seen
     see: str = "truth"  # truth | centre | mask+height | mask | click
     noise: float = 0.0  # m, extra detection error (sd per axis)
     aim: str = "pads"  # pads | tip: what is steered onto the object
@@ -183,7 +227,8 @@ class Abort(Exception):
 
 
 class Bench:
-    def __init__(self, cfg: Cfg):
+    def __init__(self, cfg: Cfg, seed: int | None = None):
+        """With ``seed``, the model holds only the objects that seed uses (faster)."""
         self.cfg = cfg
         pool = {**SEEN, **HELD_OUT, **FRESH, **FRESH2}
         self.objects = {
@@ -192,8 +237,15 @@ class Bench:
             "fresh": FRESH,
             "fresh2": FRESH2,
             "dev": {**SEEN, **HELD_OUT, **FRESH},
-        }.get(cfg.objects) or {cfg.objects: pool[cfg.objects]}
+        }.get(cfg.objects) or {cfg.objects: pool.get(cfg.objects)}
+        if cfg.objects.startswith("random"):  # random:<seed>
+            self.objects = random_shapes(int(cfg.objects.split(":")[1]))
+        self.names = list(self.objects)
+        if seed is not None:
+            use = self.draw(np.random.default_rng([seed, 0]))
+            self.objects = {n: self.objects[n] for n in use}
         self.m = make_model(self.objects, cfg.timestep)
+        self.photo = mujoco.MjData(self.m)  # what the camera sees may differ from what is there
         dr = DRConfig(enabled=cfg.dr, joint_bias=0.01, link_mass=(1.0, 1.0))
         self.be = SimBackend(model=self.m, dr=dr)
         self.d = self.be.data
@@ -215,6 +267,12 @@ class Bench:
             self.m.geom_solimp[self.fgeoms, :3] = [0.95, 0.99, 0.0005]
 
     # -------------------------------------------------------------- scene
+    def draw(self, layout):
+        """The target and its neighbours, by name."""
+        target = self.names[layout.integers(len(self.names))]
+        others = [n for n in layout.permutation(self.names) if n != target]
+        return [target, *(str(n) for n in others[: self.cfg.clutter])]
+
     def points(self, name):
         """Points on the object's surface in the base frame."""
         out = []
@@ -250,31 +308,54 @@ class Bench:
         self.home[0] = 1.2  # out of the camera's view of the reach box
         self.be.reset(self.home)
         self.be._play[:] = 0
-        names = list(self.objects)
-        self.target = names[layout.integers(len(names))]
-        others = [n for n in layout.permutation(names) if n != self.target][: c.clutter]
-        active = [self.target, *others]
+        active = self.draw(layout)
+        self.target, others = active[0], active[1:]
         self.pen = 0.0
         m.geom_friction[self.fgeoms, 0] = phys.uniform(*c.friction) if c.dr else np.mean(c.friction)
         if c.dr:
             self.be._play[:5] = np.radians([0.3, 1, 1, 0.7, 0]) * phys.uniform(0.5, 1.5)
-        for n in names:
+        for n in self.names:
             k = phys.uniform(0.8, 1.5)
-            if c.dr:
+            if c.dr and n in self.bid:
                 m.body_mass[self.bid[n]] *= k
                 m.body_inertia[self.bid[n]] *= k
         mujoco.mj_forward(m, self.d)
+        if not any(self.lay_out(active, layout) for _ in range(200)):
+            raise RuntimeError(f"no layout, seed {seed}")
+        self.active, self.shown = active, self.d.qpos.copy()
+        if c.blocks in ("view", "none"):  # not really there: put them back on the floor
+            for n in others:
+                adr = m.joint(n).qposadr[0]
+                self.d.qpos[adr : adr + 7] = m.qpos0[adr : adr + 7]
+        for _ in range(20):
+            self.be.command(self.home)
+        self.cmd = self.home.copy()
+        self.others0 = {n: self.pos(n) for n in others}
+        self.z0 = self.pos(self.target)[2]
+        for n in active if c.blocks in ("both", "touch") else active[:1]:
+            if self.points(n)[:, 2].min() < TABLE - 0.003:
+                raise RuntimeError(f"{n} is not resting on the table, seed {seed}")
+
+    def lay_out(self, active, layout) -> bool:
+        """Put the target, its neighbours and the destination down; False if they do not fit."""
+        c, m = self.cfg, self.m
         spots, radii = [], []
         for n in active:
             adr = m.joint(n).qposadr[0]
             p = self.points(n) - self.pos(n)
             r = np.linalg.norm(p[:, :2], axis=1).max()
-            for _ in range(500):
+            for _ in range(2000):
                 xy = layout.uniform(*REACH)
-                if all(np.linalg.norm(xy - q) > r + s + 0.012 for q, s in zip(spots, radii)):
+                if spots:  # neighbours: in a ring around the target, anywhere on the table
+                    a = layout.uniform(-np.pi, np.pi)
+                    d = radii[0] + r + layout.uniform(*c.gap)
+                    xy = spots[0] + d * np.array([np.cos(a), np.sin(a)])
+                    if not (0.12 < xy[0] < 0.36 and abs(xy[1]) < 0.2):
+                        continue
+                if all(np.linalg.norm(xy - q) > r + s + 0.004 for q, s in zip(spots, radii)):
                     break
             else:
-                raise RuntimeError(f"no room for {n}, seed {seed}")
+                return False
             spots.append(xy)
             radii.append(r)
             yaw = layout.uniform(-np.pi, np.pi)
@@ -282,19 +363,12 @@ class Bench:
             self.d.qpos[adr : adr + 7] = [
                 *xy, TABLE - p[:, 2].min() + 0.001, np.cos(yaw / 2), 0, 0, np.sin(yaw / 2)
             ]  # fmt: skip
-        while True:  # free destination, at least 6 cm from the pick
+        for _ in range(500):  # free destination, at least 6 cm from the pick
             self.goal = layout.uniform(*REACH)
             gaps = [np.linalg.norm(self.goal - q) - s - radii[0] for q, s in zip(spots, radii)]
-            if min(gaps[1:], default=1) > 0.012 and np.linalg.norm(self.goal - spots[0]) > 0.06:
-                break
-        for _ in range(20):
-            self.be.command(self.home)
-        self.cmd = self.home.copy()
-        self.others0 = {n: self.pos(n) for n in others}
-        self.z0 = self.pos(self.target)[2]
-        for n in active:
-            if self.points(n)[:, 2].min() < TABLE - 0.003:
-                raise RuntimeError(f"{n} is not resting on the table, seed {seed}")
+            if min(gaps[1:], default=1) > 0.025 and np.linalg.norm(self.goal - spots[0]) > 0.06:
+                return True
+        return False
 
     # -------------------------------------------------------------- perception
     def cam_rays(self, uv):
@@ -303,14 +377,29 @@ class Bench:
         d = np.c_[(uv[:, 0] - 319.5) / f, -(uv[:, 1] - 239.5) / f, -np.ones(len(uv))]
         return self.d.cam_xpos[c], d @ self.d.cam_xmat[c].reshape(3, 3).T
 
-    def mask(self):
+    def masks(self):
+        """Pixels of each active object, as an ideal segmenter would give them."""
         if self.renderer is None:
             self.renderer = mujoco.Renderer(self.m, 480, 640)
             self.renderer.enable_segmentation_rendering()
-        self.renderer.update_scene(self.d, camera="workspace_cam")
+        d = self.photo
+        d.qpos[:] = self.d.qpos
+        for n in self.active[1:]:
+            adr = self.m.joint(n).qposadr[0]
+            if self.cfg.blocks == "view":
+                d.qpos[adr : adr + 7] = self.shown[adr : adr + 7]
+            elif self.cfg.blocks in ("touch", "none"):
+                d.qpos[adr : adr + 7] = self.m.qpos0[adr : adr + 7]
+        mujoco.mj_forward(self.m, d)
+        self.renderer.update_scene(d, camera="workspace_cam")
         seg = self.renderer.render()
         geom = seg[..., 1] == int(mujoco.mjtObj.mjOBJ_GEOM)
-        return np.isin(seg[..., 0], self.geoms[self.target]) & geom
+        return {n: np.isin(seg[..., 0], self.geoms[n]) & geom for n in self.active}
+
+    def to_table(self, mask, z):
+        ys, xs = np.nonzero(mask)
+        o, ray = self.cam_rays(np.c_[xs, ys].astype(float))
+        return (o + ray * ((TABLE + z - o[2]) / ray[:, 2])[:, None])[:, :2]
 
     def perceive(self):
         """Where the script believes the object is: xy, height, long/short side, long-axis angle."""
@@ -320,7 +409,8 @@ class Bench:
         if c.see == "truth":
             xy = pts[:, :2]
         else:
-            ys, xs = np.nonzero(self.mask())
+            seen = self.masks()
+            ys, xs = np.nonzero(seen[self.target])
             if len(xs) < 20:
                 raise Abort("not_visible")
             z = {"mask+height": height / 2, "mask": 0.015, "centre": 0.015, "click": 0.0}[c.see]
@@ -341,6 +431,10 @@ class Bench:
             est["xy"] = np.array(box[0]) / 1000
         est["xy"] = est["xy"] + self.cam_err
         est["pts"] = xy + self.cam_err
+        est["others"] = np.zeros((0, 2))
+        if c.see != "truth" and c.clutter:
+            pts = [self.to_table(seen[n], 0.015) for n in self.active[1:]]
+            est["others"] = np.vstack(pts) + self.cam_err
         est["height"] = height
         return est
 
@@ -511,8 +605,9 @@ class Bench:
         A pad pair 24 mm wide (22 mm fingertips and some margin) slides over the outline: every
         10 deg, up to 25 mm off centre. The cost (mm) is the mean gap between each pad and the
         outline, plus a little for gripping off centre and for wide grips. Returns
-        (cost, closing direction, grip centre, width)."""
+        (cost, closing direction, grip centre, width, jaw angle to open to)."""
         rel, out = e["pts"] - e["xy"], []
+        near = e["others"] - e["xy"] if self.cfg.room == "plan" else np.zeros((0, 2))
         for t in np.radians(np.arange(0, 180, 10)):
             a = rel @ [np.cos(t), np.sin(t)]  # along the closing direction
             b = rel @ [-np.sin(t), np.cos(t)]  # along the pads
@@ -529,13 +624,35 @@ class Bench:
                 cost = 1000 * (gap + 0.15 * abs(off) + 0.1 * max(0, w - 0.04))
                 mid = (hi.max() + lo.min()) / 2
                 at = e["xy"] + mid * np.array([np.cos(t), np.sin(t)])
-                out.append((cost, t, at + off * np.array([-np.sin(t), np.cos(t)]), w))
+                extra, jaw = self.fit_between(near, t, off, mid, w) if len(near) else (0.0, -1.78)
+                centre = at + off * np.array([-np.sin(t), np.cos(t)])
+                out.append((cost + extra, t, centre, w, jaw))
         return sorted(out, key=lambda x: x[0])
+
+    def fit_between(self, near, t, off, mid, w):
+        """(cost, jaw angle): the widest opening whose fingers come down on free table.
+
+        Fingers are 24 mm wide and 20 mm thick, plus 4 mm. A narrow opening costs up to 10 mm
+        because a small aiming error then lands a finger on the object itself."""
+        a = near @ [np.cos(t), np.sin(t)] - mid
+        b = near @ [-np.sin(t), np.cos(t)] - off
+        a = np.abs(a[np.abs(b) < 0.016])
+        best = None
+        for jaw in (-1.78, -1.6, -1.4, -1.2, -1.0, -0.8, -0.6):
+            gap = np.interp(-jaw, GAP_RAD, GAP_M)
+            side = (gap - w) / 2
+            if side < 0.004:
+                break
+            hit = np.count_nonzero((a > gap / 2 - 0.004) & (a < gap / 2 + 0.024))
+            cost = 10 * max(0.0, 1 - side / 0.02) + (30 + 0.05 * hit if hit else 0)
+            if best is None or cost < best[0]:
+                best = (cost, jaw)
+        return best or (60.0, -1.78)
 
     def flat_grasp(self, e, skip=0):
         """Best reachable flat grip; ``skip`` leaves out that many clearly different better ones."""
         kept, plans = [], []
-        for cost, t, at, w in self.flat_grips(e):
+        for cost, t, at, w, jaw in self.flat_grips(e):
             if any(
                 abs((t - u + np.pi / 2) % np.pi - np.pi / 2) < np.radians(25)
                 and np.linalg.norm(at - v) < 0.012
@@ -547,7 +664,7 @@ class Bench:
             except Abort:
                 continue
             kept.append((t, at))
-            plans.append((cost + 500 * plan[3], (*plan, t, at)))  # level fingers count too
+            plans.append((cost + 500 * plan[3], (*plan, t, at, jaw)))  # level fingers count too
             if len(plans) == 4:
                 break
         if not plans:
@@ -619,6 +736,7 @@ class Bench:
             1000 * float(np.linalg.norm(self.pos(self.target)[:2] - self.goal)), 1
         )
         moved = [np.linalg.norm(self.pos(n)[:2] - p[:2]) for n, p in self.others0.items()]
+        row["bumped"] = int(sum(x > 0.01 for x in moved))
         row["pen_mm"] = round(1000 * float(self.pen), 1)
         row["others_mm"] = round(1000 * float(max(moved, default=0)), 1)
         if row["end"] == "placed" and (row["place_mm"] > 20 or x[:, 2].min() > TABLE + 0.01):
@@ -662,6 +780,8 @@ class Bench:
         c = self.cfg
         wide = -1.78 if c.opening == "wide" else grip_opening(e["short"])[0]
         a = self.grasp(e)
+        if len(a) > 7:
+            wide = a[7]
         try:
             b = self.plan(self.goal, e["height"], a[5] if c.align else None, e["short"])
         except Abort:  # the object's final yaw is not part of the command: any reachable one
@@ -748,12 +868,29 @@ TWICE = {
     "level + blind retry": replace(LEVEL, looks=3, again="blind"),
     "level + flat + second look": replace(LEVEL, pick="flat", looks=3),
 }
+FULL = replace(LEVEL, objects="random:1", pick="flat", looks=3)
+FOUR = replace(FULL, clutter=4)
+CLUTTER = {
+    "alone": replace(FOUR, blocks="none"),
+    "4 near": FOUR,
+    "4 near, true position": replace(FOUR, see="centre", noise=0.0),
+    "plan around": replace(FOUR, room="plan"),
+    "plan around, true position": replace(FOUR, room="plan", see="centre", noise=0.0),
+}
 # how large must the camera error get before location is the weak stage? (exploratory)
 BLUR = {f"{1000 * e:g} mm per axis": replace(EYES, noise=e) for e in (0.008, 0.012, 0.016)}
 
 
 def chunk(job):
     cfg, seeds = job
+    if cfg.clutter:
+        rows = []
+        for s in seeds:
+            b = Bench(cfg, s)
+            rows.append(b.run(s))
+            if b.renderer:
+                b.renderer.close()
+        return rows
     b = Bench(cfg)
     return [b.run(s) for s in seeds]
 
@@ -765,8 +902,13 @@ def study(arms, n, seed, workers, out):
         for c in arms.values()
         for i in range(0, n, step)
     ]
+    parts = []
     with ProcessPoolExecutor(workers) as ex:
-        parts = list(ex.map(chunk, jobs))
+        for part in ex.map(chunk, jobs):
+            parts.append(part)
+            if out:  # a crash later on must not lose finished episodes
+                with open(f"{out}.partial", "a") as f:
+                    f.write(json.dumps([len(parts), str(jobs[len(parts) - 1][0]), part]) + "\n")
     k = len(parts) // len(arms)
     res = {a: sum(parts[i * k : (i + 1) * k], []) for i, a in enumerate(arms)}
     if out:
@@ -782,6 +924,9 @@ def study(arms, n, seed, workers, out):
         pen = np.percentile([r["pen_mm"] for r in rows], [50, 95])
         print(f"{'':28s} finger sinks into object: median {pen[0]:.1f}, p95 {pen[1]:.1f} mm")
         print(f"{'':28s} vs first {b}/{c} p={mcnemar_p(b, c):.2g}  {ends}")
+        bump = sum(r["bumped"] > 0 for r in rows)
+        clean = sum(r["end"] == "placed" and not r["bumped"] for r in rows)
+        print(f"{'':28s} placed and no neighbour moved: {clean}/{n}; moved one > 10 mm: {bump}/{n}")
         t = np.median([r["sim_s"] for r in rows if r["end"] == "placed"] or [0])
         print(f"{'':28s} median {t:.0f} s per success")
         if len({r["target"] for r in rows}) > 1:
@@ -793,7 +938,9 @@ def study(arms, n, seed, workers, out):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("what", choices=("why", "check", "contact", "step", "ladder", "blur", "twice"))
+    ap.add_argument(
+        "what", choices=("why", "check", "contact", "step", "ladder", "blur", "twice", "clutter")
+    )
     ap.add_argument("--n", type=int, default=100)
     ap.add_argument("--seed", type=int, required=True)
     ap.add_argument("--workers", type=int, default=4)
@@ -801,7 +948,14 @@ if __name__ == "__main__":
     ap.add_argument("--objects", help="override the object set, e.g. seen for a dry run")
     a = ap.parse_args()
     arms = dict(
-        why=WHY, check=CHECK, contact=CONTACT, step=STEP, ladder=LADDER, blur=BLUR, twice=TWICE
+        why=WHY,
+        check=CHECK,
+        contact=CONTACT,
+        step=STEP,
+        ladder=LADDER,
+        blur=BLUR,
+        twice=TWICE,
+        clutter=CLUTTER,
     )[a.what]
     if a.objects:
         arms = {k: replace(c, objects=a.objects) for k, c in arms.items()}
