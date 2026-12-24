@@ -28,6 +28,7 @@ whether learning (IL, then IL + RL) fixes that stage better than a fair scripted
 ## Black cube on the open table (sim only, 2026-12-24)
 - `src/robot_manipulator/sim/envs/cube_place.py` (twin, observation, script), `src/robot_manipulator/sim/train_cube.py` (`uv run sim-cube`: demos,
   dagger, ppo, paired eval), `src/robot_manipulator/vision/cube.py` (finds the cube in one photo), `src/robot_manipulator/rig/cube.py` (one attempt, twin or real arm).
+- After a miss: `src/robot_manipulator/rig/retry.py` (rules), `src/robot_manipulator/sim/train_retry.py` (`uv run sim-retry`), `rig cube --tries 3`.
 - Look without moving: `uv run rig cube --place 0.25,0.05`. Live: add `--live`; it needs stages 01-03 passed and ENABLE.
 - n = 200: script 96 % / 88 % (training / shifted twin), imitation 97 / 89, imitation + RL 96-97 / 80-87 and about 10 %
   faster: RL failed its gate, so the script goes to the arm first.

@@ -415,3 +415,14 @@ n = 200 paired, seeds 61000-61199, sim only, 4 mm camera error.
   (key 7/18 with one try, 0/18 with blind retries). Trying again without looking is worse than not trying again.
 - My predictions: level helps most (right), flat adds a little (wrong), second look under 5 points (just wrong).
 - Weakest shapes for the full version: tee 13/21, key 15/18. Simulated mask, one object, friction assumed.
+
+### After a miss: look again, aim again (2026-12-24)
+
+Full tables: `issues/001-learned-regrasp.md`, `issues/002-pushed-cube-rule.md`. Twin only.
+
+- A camera that is 18 mm off makes the script fail 6 times in 10. The error is constant, so the first miss measures it.
+- Two kinds of miss: the cube lands beside the goal (the photo shows the offset, subtract it), or the fingers catch nothing
+  (only the line is known, not the side). The second kind is where learning had something to find.
+- It found that empty fingers push the cube away: moved more than 3 mm along them, it was on that side 95-97 % of the time.
+- RL 87 and 80 % on the second try, regression 90 and 84 %, rule 77 and 72 % (two tests, 191 and 152 misses). The simulator knows
+  the true offset, so regression has a label; RL has to find it by trial. RL would be the tool where no such label exists.

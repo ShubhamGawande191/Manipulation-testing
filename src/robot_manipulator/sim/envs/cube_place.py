@@ -47,6 +47,7 @@ MAX_VEL = 0.5  # rad/s, same as RigArm
 H_RANGE = (0.004, 0.125)  # commanded tip height above the table
 X_LIM, Y_LIM = (0.15, 0.30), (-0.14, 0.14)
 ROLL0, ROLL_LIM = -np.pi / 2, 1.0
+PAN_X = 0.039  # m, the pan axis in the base frame
 JAW0 = 3.078  # jaw direction = roll - pan + JAW0 with the tool pointing down
 OBS_DIM = 24
 TIMESTEP = 0.001
@@ -70,10 +71,12 @@ class GripSense:
 
     def __init__(self, grip_q: float) -> None:
         self.q, self.dq, self.holding, self.held = grip_q, 0.0, False, False
+        self.shut = False
 
     def update(self, grip_q: float, grip_cmd: float) -> GripSense:
         self.dq, self.q = grip_q - self.q, grip_q
         stopped = abs(self.dq) < 0.04
+        self.shut = grip_cmd > -0.15 and grip_q > GRIP_CLOSED - 0.17 and stopped  # on nothing
         self.holding = grip_cmd > -0.15 and grip_q < GRIP_CLOSED - 0.17 and stopped
         self.held |= self.holding
         return self
@@ -262,10 +265,11 @@ class CubePlaceEnv(gym.Env):
         self.be.reset(self.q_ready)
         self._physics()
         dr, d = self.dr, self.data
-        err = np.zeros((2, 2))
+        err, self.shared = np.zeros((2, 2)), np.zeros(2)
         yaw_err = 0.0
         if dr.enabled:
             shared = r.normal(0, dr.bias_std, 2) if dr.bias_xy is None else np.array(dr.bias_xy)
+            self.shared = shared
             err = shared + r.normal(0, dr.det_std, (2, 2))
             yaw_err = np.radians(r.normal(0, dr.yaw_std_deg))
         self.place = np.asarray(place, float)
@@ -400,6 +404,9 @@ class Scripted:
     """
 
     HOVER = 0.05 - GRASP_H  # over the grasp height
+    # Along the fingers they catch the cube from -13 to +23 mm around the tip point (567 grasps with
+    # a wrong camera, twin). Aim at the middle of that, not at the tip.
+    CENTRE = 0.005
 
     def __init__(self, noise: float = 0.0, seed: int = 0) -> None:
         self.noise, self.rng, self.push = noise, np.random.default_rng(seed), np.zeros(5)
@@ -418,6 +425,9 @@ class Scripted:
         h, moving, held = o[14] + lag[2], o[17:20], o[23] > 0.5
         a = np.zeros(5)
         goal = (place if held else cube) - lag  # from the measured tip, so sag is corrected too
+        pan = -np.arctan2(o[16], o[15] - PAN_X)
+        jaw = ROLL0 + o[10] - pan + JAW0
+        goal[:2] += self.CENTRE * np.array([-np.sin(jaw), np.cos(jaw)])
         xy = np.linalg.norm(goal[:2])
         # a funnel: the closer to above the target, the lower the tip may go
         square = abs(yaw) < (0.35 if abs(o[10]) > ROLL_LIM - 0.02 else 0.12)  # wrist at its limit
