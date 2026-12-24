@@ -4,6 +4,16 @@ Dated entries: what we tried, what came out (with n and intervals), what was wro
 decided what we did. This is the raw material for the blog posts; the runbook holds the procedures,
 `.colony/tasks.yaml` holds what's next. Negative results and our own mistakes go in here too.
 
+## 2026-12-24 (the folded arm: the model is wrong, not the bracket)
+
+Stage 02 stopped on "the open gripper hits the table while parking". Replayed in the model: it is the fingers, not the camera bracket (which
+sits about 80 mm above them), and it happens with the gripper closed too, when the elbow has folded and the shoulder has not.
+But 27 logged real parks (telemetry on the bench computer) went through exactly there: the measured joints put the fingers 7 to 14 mm
+*below* the table, with at most 32 mA in lift, elbow and wrist around that moment. So the model is low when folded; 1 deg of elbow is
+over 3 mm there. Not proven: which joint, or that the fingers never brushed the table (no camera watched).
+Next: `uv run touch-check` (torque off, the table is the ruler). In the model, moving the wrist last with the gripper closed never goes
+lower than the rest pose; the live parking order is unchanged until the touches are in.
+
 ## 2026-12-24 (which camera has moved?)
 
 Two cameras that disagree cannot settle it alone. Turning the wrist can: a workspace camera error stays fixed to the table, a wrist camera
