@@ -218,3 +218,25 @@ def test_second_attempt_of_same_skill_gets_next_index(tmp_path):
     run_skill(skill, backend, safety, goal={}, clock=clock, log=log)
     assert (tmp_path / "traj_tap_1.parquet").exists()
     assert (tmp_path / "traj_tap_2.parquet").exists()
+
+
+@pytest.mark.parametrize("latency", [0.0, 0.05, 0.15, 0.24, 0.6])
+def test_slow_policy_does_not_break_the_speed_cap(latency):
+    clock, backend, safety = make_env(max_vel=1.0)
+    sent = []
+    command = backend.command
+    backend.command = lambda q: (sent.append((clock.now(), q[0])), command(q))
+
+    class Slow(ConstPolicy):
+        def act(self, obs):
+            clock.sleep(latency)
+            return super().act(obs)
+
+    dt = 0.02
+    skill = Skill("slow", Slow(np.full(6, 1.5), chunk_len=8), [TimeLimit(3.0)], hz=1 / dt)
+    run_skill(skill, backend, safety, goal={}, clock=clock)
+    t, q = np.array(sent).T
+    for i in range(len(t)):  # over every interval, at most the cap plus 1.5 ticks
+        assert np.all(q[i:] - q[i] <= 1.0 * (t[i:] - t[i]) + 1.5 * dt + 1e-9)
+    if latency < 0.25:  # beyond the watchdog's limit the first tick after a call only holds
+        assert q[-1] > 0.3  # it still gets there, just not in jumps

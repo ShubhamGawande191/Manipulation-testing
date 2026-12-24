@@ -65,10 +65,11 @@ A learned method enters only if it is trained on data the timed trajectory also 
 - `SimBackend` does not advance while a policy computes, so in the twin a slow method thinks for free.
   Needed: measure each method's compute (median, p95, p99) on the bench machine, replay it as delay in
   the twin, and check against the arm.
-- `harness/runner.py` runs late ticks back to back after a slow `act`, and the speed cap is applied per
-  tick, not per second. On `FakeBackend` at 50 Hz with an 8-step chunk and a 1 rad/s cap, 150 ms of
-  compute gave a 0.14 rad command move within 20 ms, about 7 times the cap.
-  **Must be fixed before any method with slow compute runs live.**
+- Fixed 2026-12-24: late ticks after a slow `act` run back to back, and the speed cap was per tick, not
+  per second (150 ms of compute gave 7 times the cap). `MotionBudget` now caps by the time that has passed.
+- So blocking compute costs speed. Constant far target, 50 Hz, 8-step chunk (160 ms), 1 rad/s cap,
+  `FakeBackend`: average speed 0.94 at 20 ms of compute, 0.76 at 50 ms, 0.44 at 100 ms, 0.19 at 150 ms.
+  This is the case for computing the next chunk while the current one plays.
 - Report each method blocking and overlapped (compute the next chunk while playing this one).
 
 ## Metrics

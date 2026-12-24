@@ -17,8 +17,11 @@ decided what we did. This is the raw material for the blog posts; the runbook ho
 - Negative result: re-aiming or pressing less deep, 5 variants on 11 keyboards, none passed its gate.
 - A simulated 8 mm removable tip pushed no neighbour on 11/11 keyboards with 561/561 notes on time. To be
   drawn after the real fingertips and keys are measured.
-- Harness finding on `FakeBackend`: after a slow policy call, late ticks run back to back, so commands can
-  move about 7 times faster than the speed cap. Open; blocks live runs of slow methods.
+- Harness bug, found and fixed on `FakeBackend`: after a slow policy call, late ticks ran back to back and
+  each was allowed a full step, so commands moved about 7 times faster than the speed cap. The same
+  pattern was in teleop mirroring and, up to 0.1 s of catch-up, in the rig loop. All three now use
+  `core.safety.MotionBudget`. Side effect: a policy that computes for most of its chunk moves slowly.
+  Not yet run on the real arm.
 - Plan for the control blog: `tracks/minilab/BLOG-CONTROL.md`.
 
 ## 2026-12-15

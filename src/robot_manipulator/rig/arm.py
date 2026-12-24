@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from robot_manipulator.core.safety import MotionBudget
 from robot_manipulator.harness.units import JointMap
 from robot_manipulator.profile import ACTIVE
 
@@ -88,6 +89,7 @@ class RigArm:
         self.cmd = self.q.copy()
         self._tick = 0
         self._next = time.monotonic()
+        self._budget = MotionBudget(1 / HZ)
         self._load_since: float | None = None
         self._bad = 0
         self.extras: dict | None = None
@@ -125,7 +127,9 @@ class RigArm:
 
     def step(self, target: np.ndarray) -> np.ndarray:
         """One 50 Hz tick toward ``target`` (velocity-capped, inside the joint limits)."""
-        self.cmd = rate_limit(self.cmd, target, self.lo, self.hi, self.step_max)
+        # late ticks run back to back on the real arm: keep the speed cap per second
+        ticks = self._budget.take() * HZ if self.realtime else 1.0
+        self.cmd = rate_limit(self.cmd, target, self.lo, self.hi, self.step_max * ticks)
         self.be.command(self.cmd)
         if self.realtime:
             self._next = max(self._next + 1 / HZ, time.monotonic() - 0.1)

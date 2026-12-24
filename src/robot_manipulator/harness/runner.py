@@ -8,6 +8,11 @@ Each control tick:
 Redo (`max_redo`): on failure, reset the policy and end conditions, run `on_start`
 again, and start a new attempt. Ticks are scheduled at `t0 + k / hz`, so timing does not
 drift. Pass the same clock to `SafetyFilter` and `run_skill`.
+
+A slow policy call makes ticks late. They then run back to back, so the schedule is kept, but
+`MotionBudget` gives them only the time that has really passed: the arm falls behind the
+policy's targets instead of jumping to them. Time lost in a stall is not made up, so a policy
+that computes for most of its chunk moves the arm slowly.
 """
 
 from __future__ import annotations
@@ -17,6 +22,7 @@ from typing import Any
 import numpy as np
 
 from robot_manipulator.core.policy_iface import Obs
+from robot_manipulator.core.safety import MotionBudget
 from robot_manipulator.exec.scheduler import WallClock
 from robot_manipulator.harness.backend import RobotBackend
 from robot_manipulator.harness.clock import Clock
@@ -58,6 +64,7 @@ def _attempt(
     if skill.on_start is not None:
         skill.on_start(backend)
     safety.beat()
+    budget = MotionBudget(dt, clock.now)
 
     t0 = clock.now()
     q_prev = np.asarray(backend.read()["q"], dtype=np.float64).copy()
@@ -84,7 +91,7 @@ def _attempt(
                 chunk = _as_chunk(skill.policy.act(obs))
                 idx = 0
             target = chunk[idx]
-            q_safe = safety.filter(q_prev, target, dt)
+            q_safe = safety.filter(q_prev, target, budget.take())
             backend.command(q_safe)
             safety.beat()
             if log is not None:
