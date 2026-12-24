@@ -371,6 +371,21 @@ SCHEMA = {
 }
 
 
+class NotJson(ValueError):
+    """The model answered, but not with JSON; the message is its raw text."""
+
+
+def reply_json(reply: dict) -> dict:
+    """The JSON in a reply: every text part except thoughts, with or without a code fence."""
+    parts = ((reply.get("candidates") or [{}])[0].get("content") or {}).get("parts") or []
+    text = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
+    text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text)
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError as e:
+        raise NotJson(json.dumps(reply)[:4000]) from e
+
+
 def ask_gemini(prompt: str, model: str) -> dict:
     """One structured request. The key comes from GEMINI_API_KEY, or from a proxy that adds it."""
     import os
@@ -395,8 +410,13 @@ def ask_gemini(prompt: str, model: str) -> dict:
     for wait in (2, 5, 10, None):
         try:
             with urllib.request.urlopen(req, timeout=90) as r:
-                reply = json.load(r)
+                raw = r.read().decode(errors="replace")
+            reply = json.loads(raw)
             break
+        except json.JSONDecodeError as e:  # the HTTP body itself is broken: not the model's doing
+            if wait is None:
+                raise RuntimeError(f"Gemini {model}: body is not JSON: {raw[:600]!r}") from e
+            time.sleep(wait)
         except urllib.error.HTTPError as e:
             text = e.read().decode(errors="replace")
             # The free tier allows 5 requests a minute and 20 a day; the reply says when to retry.
@@ -405,7 +425,7 @@ def ask_gemini(prompt: str, model: str) -> dict:
             if wait is None or e.code not in (429, 500, 503) or delay > 90:
                 raise RuntimeError(f"Gemini {model}: {e.code} {text[:600]}") from e
             time.sleep(delay)
-    return json.loads(reply["candidates"][0]["content"]["parts"][-1]["text"])
+    return reply_json(reply)
 
 
 def compose(raw: dict, bpm: float, beats: float, max_vel: float, tries: int, ask) -> dict:

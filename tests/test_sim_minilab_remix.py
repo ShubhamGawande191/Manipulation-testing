@@ -89,3 +89,18 @@ def test_a_spent_daily_quota_fails_at_once_instead_of_sleeping(monkeypatch):
     monkeypatch.setattr(rx.time, "sleep", lambda s: pytest.fail(f"slept {s} s"))
     with pytest.raises(RuntimeError, match="429"):
         rx.ask_gemini("x", "m")
+
+
+def test_gemini_reply_is_read_with_thoughts_fences_and_split_parts():
+    def reply(*parts):
+        return {"candidates": [{"content": {"parts": list(parts)}}]}
+
+    for r in (
+        reply({"text": '{"a": 1}'}),
+        reply({"text": "hm", "thought": True}, {"text": '{"a"'}, {"text": ": 1}"}, {"text": ""}),
+        reply({"text": '```json\n{"a": 1}\n```'}),
+    ):
+        assert rx.reply_json(r) == {"a": 1}
+    for r in (reply({"text": ""}), reply(), {"candidates": [{"finishReason": "MAX_TOKENS"}]}, {}):
+        with pytest.raises(rx.NotJson):
+            rx.reply_json(r)

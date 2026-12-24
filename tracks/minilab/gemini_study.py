@@ -61,7 +61,11 @@ def main() -> None:
                 notes = short if len(replies) < i % 3 else raw["notes"]
                 got = {"title": "fake", "notes": [{"sound": s, "beats": b} for s, b in notes]}
             else:
-                got = rx.ask_gemini(prompt, MODEL)
+                try:
+                    got = rx.ask_gemini(prompt, MODEL)
+                except rx.NotJson as e:  # an answer without JSON is a failed attempt
+                    (out / f"notjson-{i}-{len(replies) + 1}.txt").write_text(str(e))
+                    got = {"title": "(not JSON)", "notes": []}
             replies.append(got)
             (out / f"reply-{i}-{len(replies)}.json").write_text(json.dumps(got))
             return got
