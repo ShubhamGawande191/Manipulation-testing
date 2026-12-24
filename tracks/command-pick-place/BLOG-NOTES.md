@@ -325,3 +325,39 @@ while the script only ever tries the short side at one height.
   Neither: no learning on this scene. Learned grasps start only if the grasp stage passes, and only with the user's go.
 - **Limits known now:** the 4 mm is assumed, not measured on this camera; the mask is the simulator's, so segmentation
   mistakes are left out, and both favour the script; the best of 8 is a lower bound on a perfect grasp.
+
+### Result: the grip, not the location; but the gate for learning is not passed
+
+n = 200 paired, seeds 60000-60199, sim only.
+
+| arm | placed | against the script |
+|---|---|---|
+| script | 80 % [73-85] | |
+| + perfect location | 80 % [74-85] | +0.5 points, 13 won 12 lost, p = 1 |
+| + perfect grasp (best of 8) | 96 % [92-98] | +16 [11, 21], 32 won 0 lost |
+| + both | 96 % [92-98] | +16 [11, 22] |
+| + retries only (luck) | 86 % [81-91] | +7 [4, 11], 14 won 0 lost |
+| + location + outline | 82 % [77-87] | +3, not separable from perfect location (p = 0.2) |
+
+- **Perfect grasp beats perfect location** by 15.5 points [10, 21], 34 vs 3 seeds, p = 1e-7. The user predicted location; the
+  data say grasp. Both can still be right at a larger camera error, see below.
+- **Luck is worth 7 of the 16 points.** Choosing the grip gives +9 [5, 13.5] over retries (19 vs 1, p = 4e-5): real, but under
+  the 15 points set before the run. By the rule: **no training on this scene.** Without the retry arm we would have
+  reported 16 points of "headroom" and started training.
+- Where it is lost: `plus` 13/26 and `dumbbell` 19/32 for the script, 25/26 and 29/32 with the best grip. The other six
+  shapes: 127/142. Per-shape counts are small. 159 of the 191 wins use the script's own grasp, 26 the next one tried
+  (jaws turned by 45 deg); the order of trying favours that one.
+- Next, cheaper than learning: a rule that picks the jaw angle from the outline, and looking again after a miss.
+  It must be tested on new shapes: these eight have now been seen.
+
+**When would location matter?** (exploratory, `bench.py blur`, script only, first 100 of the same seeds)
+
+| camera error, sd per axis | 4 mm | 8 mm | 12 mm | 16 mm |
+|---|---|---|---|---|
+| script placed, of 100 | 80 | 68 | 51 | 36 |
+| gain from perfect location | 0 | +12 (p = 0.01) | +29 (p = 1e-6) | +44 (p = 8e-12) |
+
+At about 8-9 mm per axis, perfect location is worth as much as the best grip was at 4 mm (the best grip was not rerun at
+the larger errors). So the answer turns on one number we have not measured: the real camera's error on the table.
+
+**Pipeline lesson:** any "best of K" oracle needs a control with K tries of the same action, or luck is read as headroom.

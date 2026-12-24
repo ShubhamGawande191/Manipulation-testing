@@ -574,6 +574,8 @@ LADDER = {
     "+ retries only (luck)": replace(EYES, grasp="retry"),
     "+ location + outline": replace(EYES, see="truth", noise=0.0),
 }
+# how large must the camera error get before location is the weak stage? (exploratory)
+BLUR = {f"{1000 * e:g} mm per axis": replace(EYES, noise=e) for e in (0.008, 0.012, 0.016)}
 
 
 def chunk(job):
@@ -615,14 +617,14 @@ def study(arms, n, seed, workers, out):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("what", choices=("why", "check", "contact", "step", "ladder"))
+    ap.add_argument("what", choices=("why", "check", "contact", "step", "ladder", "blur"))
     ap.add_argument("--n", type=int, default=100)
     ap.add_argument("--seed", type=int, required=True)
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--out")
     ap.add_argument("--objects", help="override the object set, e.g. seen for a dry run")
     a = ap.parse_args()
-    arms = dict(why=WHY, check=CHECK, contact=CONTACT, step=STEP, ladder=LADDER)[a.what]
+    arms = dict(why=WHY, check=CHECK, contact=CONTACT, step=STEP, ladder=LADDER, blur=BLUR)[a.what]
     if a.objects:
         arms = {k: replace(c, objects=a.objects) for k, c in arms.items()}
     study(arms, a.n, a.seed, a.workers, a.out)

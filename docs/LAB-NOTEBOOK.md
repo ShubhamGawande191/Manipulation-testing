@@ -33,6 +33,10 @@ its gate. My first explanation (lifting before the jaws close) was wrong. Panel 
 `ppo_2M_s0` keeps 77 %, the script falls from 51 to 39 % (n = 200). Soft contact hid a too-narrow jaw opening: 41 -> 97 of 100
 with rigid fingers when opened wide (exploratory). The shared model is unchanged; log penetration in grasp studies.
 
+**Unknown objects: the grip, not the location (track `command-pick-place`, twin, n = 200 paired, 8 fresh shapes).** Script 80 %,
+with perfect location 80 %, with the best of 8 grips 96 %; 8 tries of the same grip already give 86 %. So +9 points for choosing
+the grip, under the 15-point gate for training. Assumes 4 mm camera error; from about 8 mm location matters as much.
+
 ## 2026-12-23
 
 **On-Call, a notification remix: compose for the arm instead of speeding the arm up. Same caveat: the

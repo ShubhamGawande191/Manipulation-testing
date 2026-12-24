@@ -42,4 +42,8 @@ whether learning (IL, then IL + RL) fixes that stage better than a fair scripted
    `HELD_OUT` in `bench.py` were used for debugging and no longer count as a clean test.
 2. Done: factor study. A narrow jaw opening plus rigid fingers is the main loss (`BLOG-NOTES.md`). The bench script with
    the true position places 86/100 seen shapes (development seeds 41000-41099, stiff fingers, friction 0.5-1.0).
-3. Ask the user for their prediction, then run the oracle ladder. No training before that.
+3. Done: oracle ladder on eight fresh shapes, n = 200. Script 80 %, perfect location 80 %, best of 8 grips 96 %, retries
+   alone 86 %. Choosing the grip is worth +9 over luck, under the 15-point gate: no training on this scene.
+4. Measure the real camera's error on the table (needs the user and the camera). Above about 8 mm per axis,
+   location becomes the weak stage.
+5. Try a jaw-angle rule and a second look after a miss, on new shapes; then clutter and the user's own objects.
