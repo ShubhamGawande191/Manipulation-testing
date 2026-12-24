@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SO-101 teleoperation</title>
+<style>
+:root{color-scheme:dark}
+body{margin:0;background:#141816;color:#e6ebe8;font:15px/1.45 system-ui,sans-serif}
+main{max-width:1180px;margin:auto;padding:16px;display:grid;gap:16px;grid-template-columns:minmax(0,1.6fr) minmax(280px,1fr)}
+header{padding:12px 16px;background:#1d2320}
+h2{font-size:14px;margin:14px 0 6px}
+img{width:100%;display:block;background:#000;border-radius:6px}
+#view{cursor:crosshair}
+button,select,input{font:inherit;color:inherit;background:#2a322e;border:1px solid #46524c;border-radius:6px;padding:7px 11px}
+button:hover{background:#36413b}
+.go{background:#1f6b4c;border-color:#2f9168}
+.row{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0;align-items:center}
+input[type=number]{width:70px}
+#log{list-style:none;margin:0;padding:0;max-height:340px;overflow:auto;font:12px/1.5 ui-monospace,monospace}
+#log li{padding:5px 0;border-top:1px solid #2a322e;overflow-wrap:anywhere}
+#say{min-height:1.5em}
+@media(max-width:820px){main{grid-template-columns:1fr}}
+</style></head><body>
+<header><strong>SO-101 teleoperation</strong> · simulation only, no motor is connected</header>
+<button id="stop" style="position:sticky;top:0;z-index:5;width:100%;background:#a82036;font-weight:700;border-radius:0">Stop · holds torque</button>
+<main><section>
+<img id="view" src="/teleop.jpg" width="640" height="480" alt="Workspace camera. Click to move the fingertip above that point.">
+<p id="say" role="status">Start an episode.</p>
+<img id="wrist" src="/teleop-wrist.jpg" width="480" height="360" alt="Wrist camera" style="max-width:360px">
+</section><aside>
+<h2>Episode</h2>
+<div class="row"><input id="seed" type="number" value="1" min="0" aria-label="Scene number"><button id="reset" class="go">Start episode</button><button id="done">Done, judge it</button><button id="worked" hidden>It worked</button><button id="failed" hidden>It failed</button></div>
+<p id="goal"></p>
+<h2>Move the fingertip</h2>
+<div class="row"><label>Step <select id="step"><option>2</option><option>5</option><option selected>10</option><option>30</option></select> mm</label></div>
+<div class="row"><button data-by="1,0,0">Away</button><button data-by="-1,0,0">Closer</button><button data-by="0,1,0">Left</button><button data-by="0,-1,0">Right</button><button data-by="0,0,1">Up</button><button data-by="0,0,-1">Down</button></div>
+<div class="row"><button data-turn="-15">Turn −15°</button><button data-turn="15">Turn +15°</button><button id="aside">Move out of view</button></div>
+<p>A click in the camera picture moves the fingertip 60 mm above that point of the table.</p>
+<h2>Jaws</h2>
+<div class="row"><button data-grip="60">Open wide</button><button data-grip="35">Open 35 mm</button><button id="close">Close</button></div>
+<h2>Send as an agent would</h2>
+<div class="row"><input id="raw" style="flex:1" aria-label="Command as JSON" value='{"do":"move","by":[0,0,-10]}'><button id="send">Send</button></div>
+<h2>What happened</h2><ul id="log"></ul>
+</aside></main>
+<script type="module">
+const $=id=>document.getElementById(id);
+let busy=false,state={},shown=-1;
+async function send(command){
+  if(busy)return; busy=true; $('say').textContent='Working…';
+  try{
+    const r=await fetch('/teleop',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(command)});
+    const d=await r.json(); if(!r.ok)throw Error(d.error);
+    if(d.tip_mm)state=d;
+    if(d.goal)$('goal').textContent=d.goal;
+    $('say').textContent='success' in d?(live?(d.success?'Logged as worked':'Logged as failed'):d.success?'Success':'Not solved')+(live?'':' · '+d.error_mm+' mm from the target · '+(d.released?'released':'still touching the object')):
+      d.tip_mm?[d.result,'tip '+d.tip_mm.join(', ')+' mm','jaw gap '+d.jaw_gap_mm+' mm'+(d.jaw_blocked?' (holding something)':'')].filter(Boolean).join(' · '):JSON.stringify(d);
+    return d;
+  }catch(e){$('say').textContent=e.message}finally{busy=false}
+}
+async function refresh(){
+  try{
+    const h=await(await fetch('/teleop.json')).json();
+    if(h.length!==shown){shown=h.length;
+      $('log').replaceChildren(...h.slice().reverse().map(e=>{const li=document.createElement('li');
+        const {do:verb,why,...rest}=e.command;li.textContent=e.n+' '+verb+' '+JSON.stringify(rest)+(why?' · '+why:'')+' → '+(e.reply.result??JSON.stringify(e.reply));return li}));}
+    if(h.length||live){const t=Date.now();$('view').src='/teleop.jpg?'+t;$('wrist').src='/teleop-wrist.jpg?'+t}
+  }catch{}
+  setTimeout(refresh,250);
+}
+$('reset').onclick=()=>{if(live){choosing=true;$('say').textContent='Click the destination in the camera picture.'}else send({do:'reset',seed:+$('seed').value})};
+const live=document.body.dataset.live;
+if(live){$('seed').hidden=$('done').hidden=true;$('worked').hidden=$('failed').hidden=false;$('reset').textContent='Start: then click the destination'}
+let choosing=false;
+$('stop').onclick=async()=>{try{await fetch('/teleop',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"do":"stop"}'});$('say').textContent='Stop sent. The arm holds its position.'}catch{$('say').textContent='Stop not confirmed. Cut the power.'}};
+$('worked').onclick=()=>send({do:'done',ok:true});
+$('failed').onclick=()=>send({do:'done',ok:false});
+$('done').onclick=()=>send({do:'done'});
+$('aside').onclick=()=>send({do:'aside'});
+$('close').onclick=()=>send({do:'grip',close:true});
+$('send').onclick=()=>{let c;try{c=JSON.parse($('raw').value)}catch{$('say').textContent='Not valid JSON.';return}send(c)};
+for(const b of document.querySelectorAll('[data-by]'))b.onclick=()=>send({do:'move',by:b.dataset.by.split(',').map(v=>v*$('step').value)});
+for(const b of document.querySelectorAll('[data-turn]'))b.onclick=()=>send({do:'move',by:[0,0,0],turn:(state.turn_deg??0)+ +b.dataset.turn});
+for(const b of document.querySelectorAll('[data-grip]'))b.onclick=()=>send({do:'grip',width:+b.dataset.grip});
+$('view').onclick=async e=>{const r=e.target.getBoundingClientRect();
+  const px=[(e.clientX-r.left)/r.width*640,(e.clientY-r.top)/r.height*480];
+  if(choosing){choosing=false;return send({do:'reset',place_px:px})}
+  const p=await send({do:'where',px});
+  if(p)await send({do:'move',x:p.x,y:p.y,z:60})};
+refresh();
+</script></body></html>

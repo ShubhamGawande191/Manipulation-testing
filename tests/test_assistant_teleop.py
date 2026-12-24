@@ -1,0 +1,93 @@
+"""Step-by-step driving: the twin session, the shared commands, and the rules of the live one."""
+
+import threading
+import types
+
+import cv2
+import numpy as np
+import pytest
+
+pytest.importorskip("mujoco")
+
+from robot_manipulator.assistant.teleop import LiveScene, Session, SimScene, Teleop
+from robot_manipulator.assistant.teleop_check import episode
+
+
+def test_a_plain_rule_can_pick_and_place_with_the_commands():
+    row = episode((48000, 1.0))
+    assert row["success"] and row["error_mm"] < 20
+
+
+@pytest.fixture
+def drive():
+    made = []
+    yield lambda *a, **k: made.append(Teleop(*a, **k)) or made[-1]
+    for t in made:
+        t.close()
+
+
+def test_commands_are_checked_and_replies_hide_the_true_pose(drive, tmp_path):
+    t = drive(tmp_path)
+    with pytest.raises(ValueError, match="reset"):
+        t.command({"do": "look"})
+    look = t.command({"do": "reset", "seed": 48001})
+    assert set(look) == {  # nothing about where the cube really is
+        "tip_mm", "pitch_deg", "turn_deg", "jaw_gap_mm", "jaw_blocked", "strain_mm",
+        "goal", "place_px",
+    }  # fmt: skip
+    for bad in (
+        {"do": "fly"},
+        {"do": "move", "z": -5},
+        {"do": "move", "x": float("nan")},
+        {"do": "move", "by": [0, 0, 5], "torque": 1},
+        {"do": "grip"},
+        {"do": "done", "ok": True},
+    ):
+        with pytest.raises(ValueError):
+            t.command(bad)
+    before = look["tip_mm"][2]
+    after = t.command({"do": "move", "by": [0, 0, -30], "why": "closer"})
+    assert after["result"] == "arrived" and before - after["tip_mm"][2] > 20
+    assert len(t.log.read_text().splitlines()) == 2
+    assert set(t.frames) == {"workspace", "wrist"}
+
+
+def test_table_stops_the_arm_instead_of_the_motors_pushing_on():
+    s = Session(SimScene(48002))
+    assert s.command({"do": "move", "z": 40})["result"] == "arrived"
+    result = s.move(s.arm.tip(s.arm.cmd) - [0, 0, 0.08])
+    assert result == "resistance"
+    assert s.state()["strain_mm"] < 12
+
+
+def test_stop_works_during_a_move(drive, tmp_path):
+    t = drive(tmp_path)
+    t.command({"do": "reset", "seed": 48003})
+    timer = threading.Timer(0.2, t.command, [{"do": "stop"}])
+    timer.start()
+    with pytest.raises(RuntimeError, match="Stopped"):
+        for dz in (-60, 60) * 20:
+            t.command({"do": "move", "by": [0, 0, dz], "speed": 5})
+    with pytest.raises(RuntimeError, match="Stopped"):
+        t.command({"do": "grip", "close": True})
+    assert "Stopped" in t.log.read_text()  # failures are kept
+
+
+def test_live_scene_uses_the_supervised_arm_and_latches(drive, tmp_path):
+    sim = SimScene(48004)
+    jpeg = cv2.imencode(".jpg", np.zeros((480, 640, 3), np.uint8))[1].tobytes()
+    feed = types.SimpleNamespace(snapshot=lambda: jpeg)
+    feeds = {"/workspace.jpg": feed, "/wrist.jpg": feed}
+    panel = types.SimpleNamespace(arm=sim.arm, aborted=False)
+    t = drive(tmp_path, panel=panel, feeds=feeds)
+    with pytest.raises(ValueError):
+        t.command({"do": "reset", "seed": 1})
+    t.command({"do": "reset", "place_px": [437, 277]})
+    assert isinstance(t.session.scene, LiveScene)
+    assert t.command({"do": "move", "by": [0, 0, -10]})["result"] == "arrived"
+    t.command({"do": "stop"})
+    assert panel.aborted
+    with pytest.raises(RuntimeError, match="inspection"):
+        t.command({"do": "reset", "place_px": [437, 277]})
+    with pytest.raises(RuntimeError, match="supervised"):
+        LiveScene(types.SimpleNamespace(arm=None, aborted=False), feeds, [0, 0])

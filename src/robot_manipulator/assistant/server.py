@@ -60,7 +60,7 @@ class Feed:
 
 class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
-        if self.path not in ("/simulate", "/find-cube", "/follower", "/transfer"):
+        if self.path not in ("/simulate", "/find-cube", "/follower", "/transfer", "/teleop"):
             self.send_error(404)
             return
         host = f"127.0.0.1:{self.server.server_port}"
@@ -88,6 +88,11 @@ class Handler(BaseHTTPRequestHandler):
                     )
                 else:
                     result = panel.request(command)
+            elif self.path == "/teleop":
+                teleop = getattr(self.server, "teleop", None)
+                if teleop is None:
+                    raise RuntimeError("Teleoperation is off. Start with --teleop.")
+                result = teleop.command(command)
             elif self.path == "/find-cube":
                 from .cube import locate
 
@@ -124,7 +129,24 @@ class Handler(BaseHTTPRequestHandler):
         ):
             self.send_error(403)
             return
-        if self.path == "/":
+        self.path = self.path.split("?")[0]
+        teleop = getattr(self.server, "teleop", None)
+        if self.path == "/teleop":
+            data = Path(__file__).with_name("teleop.html").read_bytes()
+            if getattr(self.server, "live", False):
+                data = data.replace(b"simulation only, no motor is connected", b"LIVE, TORQUE ON")
+                data = data.replace(b"<body>", b'<body data-live="1">')
+            mime = "text/html; charset=utf-8"
+        elif self.path == "/teleop.json":
+            data = json.dumps(teleop.history if teleop else []).encode()
+            mime = "application/json"
+        elif self.path in ("/teleop.jpg", "/teleop-wrist.jpg"):
+            view = "wrist" if "wrist" in self.path else "workspace"
+            data = teleop.frames.get(view) if teleop else None
+            if getattr(self.server, "live", False):  # always the camera, also during a move
+                data = self.server.feeds[f"/{view}.jpg"].snapshot()
+            mime = "image/jpeg"
+        elif self.path == "/":
             data = Path(__file__).with_name("index.html").read_bytes()
             if getattr(self.server, "live", False):
                 data = (
@@ -184,7 +206,15 @@ def main():
     parser.add_argument(
         "--cube-transfer", action="store_true", help="Scope --live to one cube transfer"
     )
+    parser.add_argument(
+        "--teleop",
+        action="store_true",
+        help="Drive step by step at /teleop, as a person or an agent. The twin, or with --live the "
+        "arm of the supervised session",
+    )
     args = parser.parse_args()
+    if args.cube_transfer and args.teleop:
+        parser.error("Choose --cube-transfer or --teleop")
     if args.cube_transfer and not args.live:
         parser.error("--cube-transfer requires --live")
     from robot_manipulator.cameras import load_camera_config
@@ -208,7 +238,12 @@ def main():
         server.feeds = {
             f"/{name}.jpg": Feed(cameras[name]["path"]) for name in ("workspace", "wrist")
         }
-        print(f"Open http://127.0.0.1:{server.server_port}/", flush=True)
+        if args.teleop:
+            from .teleop import Teleop
+
+            server.teleop = Teleop(panel=server.panel if args.live else None, feeds=server.feeds)
+        page = "teleop" if args.teleop else ""
+        print(f"Open http://127.0.0.1:{server.server_port}/{page}", flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:

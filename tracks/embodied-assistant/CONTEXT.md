@@ -22,6 +22,12 @@ Next check: compare an agent's proposed points against human selections on
 recorded scenes with similar distractors. Separate object identification errors
 from placement errors. Physical execution is a separate supervised session.
 
+## Step-by-step driving
+
+`uv run --extra sim robot-assistant --teleop` serves /teleop: a person clicks or an agent posts single moves on the twin.
+With `--live` the same page drives the arm of the supervised session below, with all its checks
+(`tracks/agent-teleop/issues/003-drive-by-looking.md`). Not yet tried on hardware.
+
 ## Pointing preview
 
 On a fresh machine run `uv run python -m robot_manipulator.assistant.assets` once.
