@@ -8,7 +8,7 @@ after a miss it tries once more from a new photo. This is the baseline an agent 
 
 import argparse
 import json
-from concurrent.futures import ProcessPoolExecutor
+from multiprocessing import get_context
 
 import cv2
 import numpy as np
@@ -81,7 +81,7 @@ def main():
     p.add_argument("--workers", type=int, default=4)
     p.add_argument("--out")
     a = p.parse_args()
-    with ProcessPoolExecutor(a.workers) as pool:
+    with get_context("spawn").Pool(a.workers, maxtasksperchild=5) as pool:
         rows = list(pool.map(episode, [(s, a.max_vel) for s in range(a.start, a.start + a.n)]))
     for r in rows:
         if not r["success"]:

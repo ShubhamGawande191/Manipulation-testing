@@ -11,6 +11,7 @@ pytest.importorskip("mujoco")
 
 from robot_manipulator.assistant.teleop import LiveScene, Session, SimScene, Teleop
 from robot_manipulator.assistant.teleop_check import episode
+from robot_manipulator.sim.envs.cube_place import TABLE_Z
 
 
 def test_a_plain_rule_can_pick_and_place_with_the_commands():
@@ -99,7 +100,33 @@ def test_hidden_faults_really_happen():
     s.command({"do": "move", "z": 30})
     assert np.allclose(1e3 * (s.scene.env.cube() - before)[:2], [25, 20], atol=1)
     # a nudged camera: the ring is drawn where the destination really appears, the numbers are off
-    s = Session(SimScene(48400, fault={"camera_mm": (20, 20)}))
-    seen = s.command({"do": "where", "px": [float(v) for v in s.scene.place_px]})
-    off = 1e3 * s.scene.env.place - [seen["x"], seen["y"]]
-    assert np.allclose(off, [20, 20], atol=1)
+    off = []
+    for fault in ({}, {"camera_mm": (20, 20)}):
+        s = Session(SimScene(48400, fault=fault))
+        seen = s.command({"do": "where", "px": [float(v) for v in s.scene.place_px]})
+        off.append(1e3 * s.scene.env.place - [seen["x"], seen["y"]])
+    assert np.allclose(off[1] - off[0], [20, 20], atol=1)
+
+
+def test_the_twin_driver_gets_the_ordinary_calibration_errors():
+    scene = SimScene(48401)
+    env = scene.env
+    assert np.abs(env._bias_q[:5]).max() > 1e-3 and np.linalg.norm(env.shared) > 1e-3
+    assert np.allclose(scene.arm.q - env.be.read()["q"], env._bias_q, atol=1e-6)
+    seen = scene.cam.pixel_to_plane([scene.place_px], TABLE_Z)[0, :2]
+    assert np.allclose(seen - env.place, env.shared, atol=1e-3)
+
+
+def test_a_turning_wrist_separates_the_two_camera_errors():
+    import importlib.util
+
+    from robot_manipulator.profile import REPO
+
+    path = REPO / "tracks" / "agent-teleop" / "camera_check.py"
+    spec = importlib.util.spec_from_file_location("camera_check", path)
+    check = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(check)
+    a, b, turns = np.array([20.0, -5.0]), np.array([3.0, 12.0]), np.radians([10, 60, 120])
+    spin = [np.array([[np.cos(t), -np.sin(t)], [np.sin(t), np.cos(t)]]) for t in turns]
+    found = check.solve(turns, [a + r @ b for r in spin])
+    assert np.allclose(found, [a, b])

@@ -41,7 +41,8 @@ def main() -> int:
             ids = {min([h["id"], *h["aliases"]]) for h in holes}
             fixes = sorted({v for h in holes for v in h["fixed_in"]})
             fixable += bool(fixes)
-            print(f"{name} {version}: {len(ids)} known, fixed in {', '.join(fixes) or 'nothing yet'}")
+            where = ", ".join(fixes) or "nothing yet"
+            print(f"{name} {version}: {len(ids)} known, fixed in {where}")
     unchecked = sum(r[2] is None for r in rows)
     print(f"{len(rows)} packages, {fixable} with a fix available, {unchecked} not checked")
     return 1 if fixable or unchecked else 0

@@ -30,3 +30,8 @@ Both must pass before the controls are proposed for a supervised real trial.
 `robot-assistant --live --teleop` uses `follower.supervised_session` unchanged. It refuses to start until stages 01-03 hold a
 pass and the trial protocol names embodied-assistant. On the desktop, stage 02 says fail: the wrist camera bracket sits 8-10 px
 from where the model draws it, and its clearance over the table is not measured. A person has to measure that.
+
+## Correction (2026-12-24, later the same day)
+The gates above say "camera errors", but the driving session never received the twin's camera and joint errors: it had perfect
+calibration. Fixed (`SimScene`), with a test. Rerun on new scenes with both errors: 99 of 100 [95-100], 4.7 mm (seeds 72200-72299, one miss); at
+0.1 rad/s 12 of 12 [76-100], 4.1 mm (seeds 72300-72311). Issue 004 was run before the fix: its only error was the 28 mm nudge.

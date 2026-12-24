@@ -17,6 +17,7 @@ pictures, failures included, for the IL + RL work in `command-pick-place`. Pushi
 strategy-or-search test (issue 001) wait.
 
 Memory helps by keeping what the agent found out (a camera offset), not by better driving: `issues/004-does-memory-help.md`.
+Which camera moved, by turning the wrist: `camera_check.py`, `issues/005-which-camera-lies.md`.
 
 ## Parts (the longer plan)
 1. **Strategist** (slow, seconds): gets the photo and the outlines found in it, names a skill from a fixed list and its

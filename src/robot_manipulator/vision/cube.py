@@ -36,11 +36,18 @@ def corners(xy, yaw: float, side: float, table_z: float) -> np.ndarray:
 
 
 def find_cubes(
-    bgr: np.ndarray, cam: WorkspaceCamera, side: float, table_z: float, dark: float = 0.45
+    bgr: np.ndarray,
+    cam: WorkspaceCamera,
+    side: float,
+    table_z: float,
+    dark: float = 0.45,
+    grow: float = 0.0,
 ) -> list[CubeFix]:
     """All cube-sized dark blobs in the work area that the cube model explains, best first."""
     lum = cv2.GaussianBlur(cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY), (3, 3), 0).astype(float)
-    grid = [[x, y, table_z] for x in np.linspace(*SEARCH_X, 9) for y in np.linspace(*SEARCH_Y, 9)]
+    xs = np.linspace(SEARCH_X[0] - grow, SEARCH_X[1] + grow, 9)  # grow: m around the work area
+    ys = np.linspace(SEARCH_Y[0] - grow, SEARCH_Y[1] + grow, 9)
+    grid = [[x, y, table_z] for x in xs for y in ys]
     area = np.zeros(lum.shape, np.uint8)
     cv2.fillConvexPoly(area, cv2.convexHull(cam.project(grid).astype(np.int32)), 1)
     # dark relative to the table around it, so a dim room or a soft shadow does not count
