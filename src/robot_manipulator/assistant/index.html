@@ -86,7 +86,7 @@ import {Hold,fingertip,listen,cue} from './pointing.mjs';
 const $ = id => document.getElementById(id);
 const view = $('view'), ctx = view.getContext('2d');
 const feeds = [];
-let lastSelection, busy=false, transferring=false, selection, prepared;
+let lastSelection, busy=false, transferring=false, stopped=false, selection, prepared;
 function invalidate(){
   prepared=null;
   $('execute').hidden=true;
@@ -416,7 +416,7 @@ $('cube').onclick=async()=>{
   }catch(error){$('found').textContent=error.message}
   finally{render()}
 };
-let recorder, stopped=false;
+let recorder;
 $('record').onclick=()=>{
   if(recorder?.state==='recording'){recorder.stop();return}
   if(!active?.image && !frozen){$('clip').textContent='Wait for a camera frame.';return}

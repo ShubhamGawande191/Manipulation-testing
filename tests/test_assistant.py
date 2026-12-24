@@ -3,6 +3,7 @@
 import threading
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
+from importlib.resources import files
 
 from robot_manipulator.assistant.server import Feed, Handler
 
@@ -225,3 +226,9 @@ def test_encoder_outside_calibration():
     assert position_issues(robot) == ["shoulder_lift encoder 910 outside 918–3394"]
     raw["shoulder_lift"] = 2048
     assert not position_issues(robot)
+
+
+def test_page_state_is_declared_before_the_first_render():
+    """A later `let stopped` threw at load and left Stop motion without a handler."""
+    html = files("robot_manipulator.assistant").joinpath("index.html").read_text()
+    assert html.index("stopped=false") < html.index("\nrender();")

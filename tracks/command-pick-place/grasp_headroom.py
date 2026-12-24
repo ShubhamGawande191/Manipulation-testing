@@ -12,6 +12,7 @@ import json
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
+import mujoco
 import numpy as np
 
 SEED = 10_000
@@ -31,6 +32,10 @@ ARMS = (
         ("unseen", p, "unseen", False, None)
         for p in ("scripted", "wait", "ppo_2M_s0", "ppo_tilt_ft1M_s0")
     ]
+    # added after the smoke run, before any result below was read
+    + [("seen", "servo", "seen", False, None), ("exact", "servo", "seen", True, None)]
+    + [("cap70", "servo", "seen", False, 70), ("cap60", "servo", "seen", False, 60)]
+    + [("unseen", "servo", "unseen", False, None)]
 )
 
 
@@ -68,6 +73,55 @@ class Wait:
         return a
 
 
+class Servo:
+    """The fair script: aim the pads (not the IK tip) at the object, cancel the arm's sag with the
+    encoder feedback PPO also sees, settle, close until the jaw stops, lift. Tuned on 20000+."""
+
+    def __init__(self):
+        self.wait, self.k, self.trim, self.off = Wait(), 0, np.zeros(3), None
+
+    def pads(self, env):
+        """Pad midpoint minus IK tip (base frame) with the jaws nearly shut, from the arm model."""
+        from robot_manipulator.sim.model import JOINTS, apply_joint_couplings
+
+        m, q = env.ik.fk.m, env.cmd.copy()
+        q[5], d = -0.4, mujoco.MjData(m)
+        d.qpos[[m.joint(j).qposadr[0] for j in JOINTS]] = q
+        apply_joint_couplings(m, d)
+        mujoco.mj_kinematics(m, d)
+        ends = []
+        for b in (m.body("pinc_left_finger").id, m.body("pinc_right_finger").id):
+            pts = []
+            for g in range(m.ngeom):
+                if m.geom_bodyid[g] == b and m.geom_contype[g]:
+                    e = m.geom_dataid[g]
+                    v = m.mesh_vert[m.mesh_vertadr[e] : m.mesh_vertadr[e] + m.mesh_vertnum[e]]
+                    pts.append(d.geom_xpos[g] + v @ d.geom_xmat[g].reshape(3, 3).T)
+            pts = np.vstack(pts)
+            ends.append(pts[pts[:, 2] < pts[:, 2].min() + 0.015].mean(0))
+        return (ends[0] + ends[1]) / 2 - env.ik.fk.tip(q)
+
+    def __call__(self, env, obs):
+        if self.wait.n:
+            return self.wait(env, obs)
+        if self.off is None:
+            self.off = self.pads(env)
+            self.off[2] = 0.0
+        self.k += 1
+        tip = env.tip_cmd + obs[3:6]
+        goal = env.target - self.off
+        err = goal - tip
+        near = np.abs(env.tip_cmd - goal - self.trim) < 0.004  # per axis: height waits for xy
+        self.trim = np.where(near, np.clip(self.trim + 0.5 * err, -0.02, 0.02), self.trim)
+        if near.all() and np.linalg.norm(err) < 0.003 or self.k > 28:
+            return self.wait(env, obs)
+        a = np.zeros(5)
+        a[:3] = np.clip((goal + self.trim - env.tip_cmd) / 0.006, -1, 1)
+        if np.linalg.norm(err[:2]) > 0.006 and tip[2] - goal[2] < 0.035:
+            a[2] = max(a[2], 0.0)  # line up above the object before going down beside it
+        return a
+
+
 def chunk(job):
     import robot_manipulator.sim.rig as rig
     from robot_manipulator.sim.envs.rig_grasp import GraspDR, RigGraspEnv
@@ -84,11 +138,11 @@ def chunk(job):
     rows = []
     for s in seeds:
         obs, info = env.reset(seed=s)
-        wait, done, peak = Wait(), False, 0.0
+        wait, done, peak = Servo() if policy == "servo" else Wait(), False, 0.0
         while not done:
             if policy == "scripted":
                 a = scripted_action(env)
-            elif policy == "wait":
+            elif policy in ("wait", "servo"):
                 a = wait(env, obs)
             else:
                 a, _ = model.predict(norm(obs), deterministic=True)
@@ -116,11 +170,12 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--n", type=int, default=200)
     ap.add_argument("--workers", type=int, default=10)
-    ap.add_argument("--scripted-only", action="store_true")
+    ap.add_argument("--only", help="comma-separated policies")
+    ap.add_argument("--seed", type=int, default=SEED)
     a = ap.parse_args()
-    arms = [x for x in ARMS if not (a.scripted_only and x[1].startswith("ppo"))]
+    arms = [x for x in ARMS if not a.only or x[1] in a.only.split(",")]
     jobs = [
-        (arm, list(range(SEED + i, SEED + min(i + 25, a.n))), a.runs)
+        (arm, list(range(a.seed + i, a.seed + min(i + 25, a.n))), a.runs)
         for arm, i in itertools.product(arms, range(0, a.n, 25))
     ]
     res = {}
@@ -161,7 +216,9 @@ def report(res):
         pair(f"{g}/{P}", f"{g}/wait")
         pair(f"{g}/{T}", f"{g}/{P}")
         pair(f"{g}/{T}", f"{g}/wait")
-    for p in ("wait", P, T):
+        pair(f"{g}/servo", f"{g}/wait")
+        pair(f"{g}/{P}", f"{g}/servo")
+    for p in ("wait", "servo", P, T):
         pair(f"exact/{p}", f"seen/{p}")
 
 
