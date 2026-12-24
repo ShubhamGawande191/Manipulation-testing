@@ -111,3 +111,29 @@ tip height; the fingertips rise as they close, so a ball was pinched above its m
 if `ppo_2M_s0` leads `servo` by < 10 points with stiff contacts, its lead was mostly the soft twin, and it is not the
 learned grasp of the benchmark. My prediction: PPO drops by 10-20 points, `servo` rises, PPO still ahead.
 Alternative explanation for a drop: PPO is simply out of its training distribution, not exploiting anything.
+
+**Result: my prediction was wrong.** n = 200 paired, 1 ms step, PPO run on the desktop CPU, scripts in the cloud.
+
+| | seen, soft | seen, stiff | unseen, soft | unseen, stiff |
+|---|---|---|---|---|
+| `ppo_2M_s0` | 154 (77 %) | 154 (77 %) | 71 (36 %) | 82 (41 %) |
+| `servo` | 102 (51 %) | 78 (39 %) | 30 (15 %) | 25 (12 %) |
+| `wait` | 55 (28 %) | 70 (35 %) | 31 (16 %) | 21 (10 %) |
+
+PPO does not depend on the soft fingers (17 seeds won, 17 lost); the hand-written `servo` does (11 won, 35 lost,
+p = 5e-4). PPO leads `servo` by 38 points on seen and 28 on unseen shapes with stiff fingers, so the gate keeps it.
+Unstable episodes count as failures (PPO unseen stiff: 22/200), so the unseen rates are a lower bound. One training seed.
+Still open: finger friction was 1.0 in all of these.
+
+**Held-out shapes are no longer clean.** I debugged the open-table script on the slab and the can and looked at failures
+of all six. They stay useful as unseen for a *trained* policy, but the script's rate on them is a development number.
+The confirmatory set has to be new: the user's own object list.
+
+Another bug of ours: the script released to a fixed 46 mm gap, so a T-piece held wider than that stayed in the jaws.
+
+## Factor study: why 99 % on the panel and about half that on the rig? Gate before the run
+
+`bench.py why --n 100 --seed 30000`, new seeds, true position known, one change at a time from the panel setup and from
+the rig-like setup, both with the original soft fingers. A factor counts as a cause if it moves the paired rate by at
+least 15 points **and** Holm-corrected p < 0.05 over the 12 comparisons. My prediction: the narrow jaw opening is the
+largest single cause. Strongest alternative: no single factor does it and only the combination does (small errors that add up).

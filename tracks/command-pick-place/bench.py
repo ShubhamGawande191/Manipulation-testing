@@ -461,14 +461,19 @@ class Bench:
             raise Abort("dropped")
         self.line(b[2], b[0], b[1])
         self.settle(b[2], b[0], b[1])
-        self.grip(-1.2)
+        # open past the width we hold: a fixed opening kept wide objects in the jaws
+        self.grip(max(-1.78, min(-1.2, self.be.read()["q"][5] - 0.5)))
         self.line(b[2] + over, b[0], b[1])
         self.settle(b[2] + over, b[0], b[1])
 
 
 # ---------------------------------------------------------------------- studies
-PANEL = Cfg("cube24", aim="tip", align=False, trim=False, speed=1.5, dr=False, yaw=False)
-RIG = Cfg("cube35", aim="tip", align=True, trim=False, speed=0.5, dr=True, yaw=True, opening="fit")
+# both setups as they were: soft fingers, full squeeze, finger friction always 1.0
+SOFT = dict(solref=0.01, squeeze=None, friction=(1.0, 1.0))
+PANEL = Cfg("cube24", aim="tip", align=False, trim=False, speed=1.5, dr=False, yaw=False, **SOFT)
+RIG = Cfg(
+    "cube35", aim="tip", align=True, trim=False, speed=0.5, dr=True, yaw=True, opening="fit", **SOFT
+)
 WHY = {
     "panel": PANEL,
     "panel, 35 mm cube": replace(PANEL, objects="cube35"),
@@ -478,9 +483,11 @@ WHY = {
     "panel, real speed": replace(PANEL, speed=0.5),
     "panel, randomised physics": replace(PANEL, dr=True),
     "panel, 6 mm noise": replace(PANEL, noise=0.006),
+    "panel, stiff fingers": replace(PANEL, solref=0.002),
     "rig-like": RIG,
     "rig-like, wide opening": replace(RIG, opening="wide"),
     "rig-like, pads + trim": replace(RIG, aim="pads", trim=True),
+    "rig-like, stiff fingers": replace(RIG, solref=0.002),
 }
 BASE = Cfg()
 CHECK = {"seen, truth": BASE, "held out, truth": replace(BASE, objects="held_out")}
@@ -489,6 +496,7 @@ CONTACT = {
     for r in (0.01, 0.004, 0.002)
     for q in (None, 0.25)
 }
+STEP = {f"{1000 * t:g} ms step": replace(BASE, timestep=t) for t in (0.001, 0.0005)}
 LADDER = {
     f"{o}/{k}/{see}": Cfg(o, clutter=k, see=see)
     for o in ("seen", "held_out")
@@ -536,11 +544,11 @@ def study(arms, n, seed, workers, out):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("what", choices=("why", "check", "contact", "ladder"))
+    ap.add_argument("what", choices=("why", "check", "contact", "step", "ladder"))
     ap.add_argument("--n", type=int, default=100)
     ap.add_argument("--seed", type=int, required=True)
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--out")
     a = ap.parse_args()
-    arms = dict(why=WHY, check=CHECK, contact=CONTACT, ladder=LADDER)[a.what]
+    arms = dict(why=WHY, check=CHECK, contact=CONTACT, step=STEP, ladder=LADDER)[a.what]
     study(arms, a.n, a.seed, a.workers, a.out)
