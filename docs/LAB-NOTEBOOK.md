@@ -19,6 +19,11 @@ What the pipeline learned:
 
 ## 2026-12-24
 
+**Timing feedback lets Gemini write songs the arm can play (issue 003, twin only).** 5 of 5 songs pass within 3 attempts
+[57-100 %], 1 of 5 at the first; all five play clean at 120 bpm and 1 rad/s. It repaired slow moves by shifting note
+lengths, not by simplifying. Tool kept. Lesson: report every kind of fault at once; hiding the slow moves behind a wrong
+beat count cost three songs a round. And save a model's raw reply before parsing it.
+
 **Grasp baselines re-measured (track `command-pick-place`, details in its `BLOG-NOTES.md`; twin, n = 200 paired).** The
 published scripted grasp (23 % [18-29]) aimed the IK tip, not the pads, and ignored sag. A fair script reaches 42 %
 [36-49]; `ppo_2M_s0` 73 % [66-79] (81 vs 20, p = 7e-10). On unseen shapes: 12 % and 30 % [24-37]. The tilt candidate failed
