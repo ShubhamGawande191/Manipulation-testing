@@ -74,8 +74,8 @@ def chunk(job):
     from robot_manipulator.sim.train_grasp import load_policy, scripted_action
 
     (label, policy, objs, exact, cap), seeds, runs = job
-    if objs == "unseen":
-        rig.OBJECTS = unseen_objects()
+    chunk.seen = getattr(chunk, "seen", rig.OBJECTS)  # workers are reused: always set the objects
+    rig.OBJECTS = unseen_objects() if objs == "unseen" else chunk.seen
     dr = GraspDR(det_noise=0.0, det_bias=0.0, yaw_noise_deg=0.0) if exact else GraspDR()
     env = RigGraspEnv(dr=dr, seed=SEED)
     env.max_pitch = None if cap is None else float(np.radians(cap))
@@ -138,11 +138,14 @@ def report(res):
 
     ok = {k: np.array([r["end"] == "success" for r in v]) for k, v in res.items()}
     for k, v in res.items():
-        per = {t: f"{sum(r['end'] == 'success' for r in v if r['target'] == t)}/{sum(r['target'] == t for r in v)}"
-               for t in sorted({r["target"] for r in v})}  # fmt: skip
-        print(
-            f"{k:28s} {fmt_rate(int(ok[k].sum()), len(v))}  {dict(Counter(r['end'] for r in v))}\n{'':28s} {per}"
-        )
+        per = {}
+        for r in v:
+            c = per.setdefault(r["target"], [0, 0])
+            c[0] += r["end"] == "success"
+            c[1] += 1
+        ends = dict(Counter(r["end"] for r in v))
+        print(f"{k:28s} {fmt_rate(int(ok[k].sum()), len(v))}  {ends}")
+        print(" " * 28, {t: f"{a}/{b}" for t, (a, b) in sorted(per.items())})
 
     def pair(x, y):
         if x in ok and y in ok:
