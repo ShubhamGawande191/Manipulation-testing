@@ -53,7 +53,7 @@ def features(tries: list[rt.Try]) -> np.ndarray:
 def shifted(tries: list[rt.Try], a: np.ndarray) -> rt.Aim:
     t = tries[-1]
     d = frame(t.jaw).T @ np.asarray(a, float)
-    return rt.Aim(t.aim.cube + d, t.aim.place + d, t.aim.turn).clipped()
+    return rt.Aim(t.aim.cube + d, t.aim.place + d).clipped()
 
 
 def action_of(tries: list[rt.Try], aim: rt.Aim) -> np.ndarray:

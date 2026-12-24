@@ -7,8 +7,7 @@ the shape of the gripper:
 - Across the fingers (their closing direction) the jaws open 7 cm and centre the cube, so an offset
   there does not lose the cube; it puts it down that much off, which the next photo measures.
 - Along the fingers they are narrow: an offset there closes on nothing and does not say which side
-  the cube was on. (A cube looks the same turned by 90 deg, so turning the jaws would move the
-  unknown direction inside the wide opening; `turning` tries that.)
+  the cube was on.
 - An offset across them larger than the opening puts a finger on top of the cube: the tip stops
   above its command and the jaws never close (`BLOCKED`). Again the side is unknown.
 """
@@ -30,11 +29,10 @@ class Aim:
 
     cube: np.ndarray = field(default_factory=lambda: np.zeros(2))
     place: np.ndarray = field(default_factory=lambda: np.zeros(2))
-    turn: bool = False  # jaws turned by 90 deg
 
     def clipped(self) -> Aim:
         c, p = (np.clip(x, -MAX_SHIFT, MAX_SHIFT) for x in (self.cube, self.place))
-        return Aim(c, p, bool(self.turn))
+        return Aim(c, p)
 
 
 @dataclass
@@ -70,22 +68,14 @@ def searching(tries: list[Try]) -> Aim | None:
         return Aim()
     t = tries[-1]
     if t.outcome == PLACED and t.miss is not None:
-        return Aim(t.aim.cube - t.miss, t.aim.place - t.miss, t.aim.turn).clipped()
+        return Aim(t.aim.cube - t.miss, t.aim.place - t.miss).clipped()
     if t.outcome in (EMPTY, BLOCKED):
         same = [x for x in tries if x.outcome == t.outcome]
         first, side = same[0], 1.0 if len(same) % 2 else -1.0
         a = first.jaw + (np.pi / 2 if t.outcome == EMPTY else 0.0)
         shift = side * STEP * np.array([np.cos(a), np.sin(a)])
-        return Aim(first.aim.cube + shift, first.aim.place + shift, first.aim.turn).clipped()
-    return Aim(t.aim.cube, t.aim.place, t.aim.turn)
+        return Aim(first.aim.cube + shift, first.aim.place + shift).clipped()
+    return Aim(t.aim.cube, t.aim.place)
 
 
-def turning(tries: list[Try]) -> Aim | None:
-    """Like `searching`, but turn the jaws by 90 deg after a miss."""
-    if tries and tries[-1].outcome in (EMPTY, BLOCKED):
-        t = tries[-1]
-        return Aim(t.aim.cube, t.aim.place, not t.aim.turn)
-    return searching(tries)
-
-
-RULES = {"once": once, "blind": blind, "turning": turning, "searching": searching}
+RULES = {"once": once, "blind": blind, "searching": searching}

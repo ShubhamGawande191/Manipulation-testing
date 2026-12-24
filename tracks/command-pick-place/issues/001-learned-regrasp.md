@@ -31,5 +31,13 @@ Unit: command. Primary: success on the second try among commands whose first try
 - "RL was needed" only if RL also beats regression with p < 0.05.
 - Report time per command, and results split by what the first try showed.
 
+## Change before the test (2026-12-24, no test seed used)
+After an empty close the rule's first side was right 13 of 13 times on validation. Cause: the script aimed at the tip point,
+but along the fingers a cube is caught from about -13 to +23 mm around it (567 grasps with a wrong camera), so nearly all
+misses fell on one side. The script now aims 5 mm further along the fingers. All arms use it, and the training data were
+collected again. The `turning` rule (jaws turned by 90 deg after a miss) lost to searching (72 vs 77 of 80 on `far`) and
+was removed. Added to the final test, outside the gates: `blind` (same try again, new photo) and the script before centring
+(`once` only). Gates unchanged.
+
 ## Result
 (pending)

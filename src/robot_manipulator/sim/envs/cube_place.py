@@ -47,6 +47,7 @@ MAX_VEL = 0.5  # rad/s, same as RigArm
 H_RANGE = (0.004, 0.125)  # commanded tip height above the table
 X_LIM, Y_LIM = (0.15, 0.30), (-0.14, 0.14)
 ROLL0, ROLL_LIM = -np.pi / 2, 1.0
+PAN_X = 0.039  # m, the pan axis in the base frame
 JAW0 = 3.078  # jaw direction = roll - pan + JAW0 with the tool pointing down
 OBS_DIM = 24
 TIMESTEP = 0.001
@@ -110,25 +111,25 @@ def integrate(tip_cmd, d_roll, grip_cmd, a):
     )
 
 
-def joint_target(ik, tip_cmd, d_roll, grip_cmd, seed, roll0=ROLL0):
-    q = ik.solve(tip_cmd, pitch_at(tip_cmd[2] - TABLE_Z), roll0 + d_roll, seed=seed, margin=0.05)
+def joint_target(ik, tip_cmd, d_roll, grip_cmd, seed):
+    q = ik.solve(tip_cmd, pitch_at(tip_cmd[2] - TABLE_Z), ROLL0 + d_roll, seed=seed, margin=0.05)
     if q is not None:
         q[5] = grip_cmd
     return q
 
 
-def advance(ik, tip_cmd, d_roll, grip_cmd, a, cmd, roll0=ROLL0):
+def advance(ik, tip_cmd, d_roll, grip_cmd, a, cmd):
     """One policy action -> (tip_cmd, d_roll, grip_cmd, joint target). The step is shortened to what
     the joints can finish at MAX_VEL, so the command never runs ahead of the arm (which would look
     like sag to the policy). Out of reach: the arm holds, the gripper still moves."""
     new, roll, grip = integrate(tip_cmd, d_roll, grip_cmd, a)
-    q = joint_target(ik, new, roll, grip, cmd, roll0)
+    q = joint_target(ik, new, roll, grip, cmd)
     if q is not None:
         f = (MAX_VEL / POLICY_HZ) / max(np.max(np.abs(q[:5] - cmd[:5])), 1e-9)
         if f >= 1:
             return new, roll, grip, q
         new, roll = tip_cmd + f * (new - tip_cmd), d_roll + f * (roll - d_roll)
-        q = joint_target(ik, new, roll, grip, cmd, roll0)
+        q = joint_target(ik, new, roll, grip, cmd)
         if q is not None:
             return new, float(roll), grip, q
     return tip_cmd, d_roll, grip, np.r_[cmd[:5], grip]
@@ -290,7 +291,6 @@ class CubePlaceEnv(gym.Env):
         self.tip_cmd, self.d_roll, self.grip_cmd = READY.copy(), 0.0, GRIP_OPEN
         self.last_a = np.zeros(5)
         self.k, self.lifted, self.peak, self._still = 0, False, 0.0, 0
-        self.roll0 = ROLL0
         self.sense = GripSense(self.data.qpos[self.be._qpos[5]])
         self._phi = None
         self._phi = self._potential()
@@ -331,7 +331,7 @@ class CubePlaceEnv(gym.Env):
     def step(self, action):
         a = np.clip(np.asarray(action, float), -1, 1)
         self.tip_cmd, self.d_roll, self.grip_cmd, q_t = advance(
-            self.ik, self.tip_cmd, self.d_roll, self.grip_cmd, a, self.cmd, self.roll0
+            self.ik, self.tip_cmd, self.d_roll, self.grip_cmd, a, self.cmd
         )
         for _ in range(TICKS):
             self.cmd = rate_limit(self.cmd, q_t, self.lo, self.hi, MAX_VEL / HZ)
@@ -404,6 +404,9 @@ class Scripted:
     """
 
     HOVER = 0.05 - GRASP_H  # over the grasp height
+    # Along the fingers they catch the cube from -13 to +23 mm around the tip point (567 grasps with
+    # a wrong camera, twin). Aim at the middle of that, not at the tip.
+    CENTRE = 0.005
 
     def __init__(self, noise: float = 0.0, seed: int = 0) -> None:
         self.noise, self.rng, self.push = noise, np.random.default_rng(seed), np.zeros(5)
@@ -422,6 +425,9 @@ class Scripted:
         h, moving, held = o[14] + lag[2], o[17:20], o[23] > 0.5
         a = np.zeros(5)
         goal = (place if held else cube) - lag  # from the measured tip, so sag is corrected too
+        pan = -np.arctan2(o[16], o[15] - PAN_X)
+        jaw = ROLL0 + o[10] - pan + JAW0
+        goal[:2] += self.CENTRE * np.array([-np.sin(jaw), np.cos(jaw)])
         xy = np.linalg.norm(goal[:2])
         # a funnel: the closer to above the target, the lower the tip may go
         square = abs(yaw) < (0.35 if abs(o[10]) > ROLL_LIM - 0.02 else 0.12)  # wrist at its limit

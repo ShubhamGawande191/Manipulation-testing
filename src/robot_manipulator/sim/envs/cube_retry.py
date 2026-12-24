@@ -47,8 +47,8 @@ class CubeRetry:
     def step(self, aim: rt.Aim) -> tuple[list[rt.Try], bool]:
         e = self.env
         aim = aim.clipped()
-        if self.history or aim.turn:
-            self._to_ready(aim.turn)
+        if self.history:
+            self._to_ready()
         z = cp.TABLE_Z + cp.GRASP_H
         e.cube_est, e.place_est = (
             np.r_[self.seen + aim.cube, z],
@@ -106,7 +106,7 @@ class CubeRetry:
     # ------------------------------------------------------------ motion between tries
     def _jaw(self) -> float:
         e = self.env
-        return float(e.roll0 + e.d_roll - e.cmd[0] + cp.JAW0)
+        return float(cp.ROLL0 + e.d_roll - e.cmd[0] + cp.JAW0)
 
     def _drive(self, q: np.ndarray, seconds: float) -> None:
         e = self.env
@@ -121,13 +121,12 @@ class CubeRetry:
         q[5] = GRIP_OPEN
         self._drive(q, 0.8)
         tip = e.ik.fk.tip(e.cmd)
-        q = cp.joint_target(e.ik, np.r_[tip[:2], cp.READY[2]], e.d_roll, GRIP_OPEN, e.cmd, e.roll0)
+        q = cp.joint_target(e.ik, np.r_[tip[:2], cp.READY[2]], e.d_roll, GRIP_OPEN, e.cmd)
         if q is not None:
             self._drive(q, 1.5)
 
-    def _to_ready(self, turn: bool) -> None:
+    def _to_ready(self) -> None:
         e = self.env
-        e.roll0 = cp.ROLL0 + (np.pi / 2 if turn else 0.0)
-        q = cp.joint_target(e.ik, cp.READY, 0.0, GRIP_OPEN, e.q_ready, e.roll0)
+        q = cp.joint_target(e.ik, cp.READY, 0.0, GRIP_OPEN, e.q_ready)
         self._drive(q, 0.3 + np.max(np.abs(q - e.cmd)) / cp.MAX_VEL)
         e.tip_cmd, e.d_roll, e.grip_cmd, e.k = cp.READY.copy(), 0.0, GRIP_OPEN, 0

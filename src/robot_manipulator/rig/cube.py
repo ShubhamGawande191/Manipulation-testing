@@ -123,8 +123,7 @@ def _reach(arm, policy, fix, place, aim: rt.Aim, speed: float, a: Attempt):
     """Ready pose, policy, open and up. Fills ``a``; returns the closing direction of the jaws and
     how far the tip was from its command at the end."""
     slow = 1 / speed
-    roll0 = cp.ROLL0 + (np.pi / 2 if aim.turn else 0.0)
-    ready = cp.joint_target(arm.ik, cp.READY, 0.0, GRIP_OPEN, arm.cmd, roll0)
+    ready = cp.joint_target(arm.ik, cp.READY, 0.0, GRIP_OPEN, arm.cmd)
     arm.move_joints(ready, settle_tol=0.06, timeout=15 * slow)
 
     z = cp.TABLE_Z + cp.GRASP_H
@@ -146,13 +145,13 @@ def _reach(arm, policy, fix, place, aim: rt.Aim, speed: float, a: Attempt):
             last,
         )
         if jaw is None and (sense.holding or sense.shut):
-            jaw = roll0 + d_roll - arm.cmd[0] + cp.JAW0
+            jaw = cp.ROLL0 + d_roll - arm.cmd[0] + cp.JAW0
         if sense.shut:  # closed on nothing: go and look instead of carrying air
             a.outcome = rt.DROPPED if sense.held else rt.EMPTY
             a.result = a.outcome
             break
         act = np.clip(policy(obs), -1, 1)
-        tip_cmd, d_roll, grip, q_t = cp.advance(arm.ik, tip_cmd, d_roll, grip, act, arm.cmd, roll0)
+        tip_cmd, d_roll, grip, q_t = cp.advance(arm.ik, tip_cmd, d_roll, grip, act, arm.cmd)
         last = act
         for key, v in (("obs", obs), ("action", act), ("cmd", q_t), ("q", arm.q)):
             a.trace[key].append(np.asarray(v, np.float32))
@@ -171,11 +170,11 @@ def _reach(arm, policy, fix, place, aim: rt.Aim, speed: float, a: Attempt):
     if sense.held and a.outcome == rt.BLOCKED:
         a.outcome = rt.PLACED
     if jaw is None:
-        jaw = roll0 + d_roll - arm.cmd[0] + cp.JAW0
+        jaw = cp.ROLL0 + d_roll - arm.cmd[0] + cp.JAW0
     lag = arm.tip() - tip_cmd
     arm.grip(GRIP_OPEN, wait_s=0.8 * slow)
     tip = arm.tip(arm.cmd)
-    q_up = cp.joint_target(arm.ik, np.r_[tip[:2], cp.READY[2]], d_roll, GRIP_OPEN, arm.cmd, roll0)
+    q_up = cp.joint_target(arm.ik, np.r_[tip[:2], cp.READY[2]], d_roll, GRIP_OPEN, arm.cmd)
     if q_up is not None:
         arm.move_joints(q_up, settle_tol=0.06, timeout=15 * slow)
     return float(jaw), lag
