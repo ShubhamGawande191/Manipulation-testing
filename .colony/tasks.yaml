@@ -270,6 +270,12 @@ tasks:
     status: doing
     detail: Candidate config/actuator_fit_a075.yaml + play. Next - play in the training env + DR, retrain, real A/B with the operator.
     updated: 2026-10-20
+  - id: agent-teleop-001
+    title: Agent as operator - does a reasoning agent beat random plans in a fast twin?
+    owner: agent
+    status: todo
+    detail: tracks/agent-teleop/issues/001-strategy-or-search.md. Build scenes and skills first; ceiling >= 70 %, straight grasp < 30 %.
+    updated: 2026-12-24
   - id: agent-skills-mcp
     title: ASPIRE-style agent interface - harness skills as MCP tools + AGENTS.md rules (sim only first)
     owner: agent
