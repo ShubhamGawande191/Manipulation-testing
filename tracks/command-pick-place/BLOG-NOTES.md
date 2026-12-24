@@ -89,3 +89,25 @@ can give, whatever we train.
 
 Go to IL when the oracle beats the scripted arm by >= 15 points on held-out objects; go to IL + RL only if IL also leaves
 >= 10. If the largest gap is choose or localise, work on perception instead.
+
+## 2026-12-24, later: the user chose the open table. The twin's fingers are soft
+
+Looking for why the panel's cube works and the rig's does not, single episodes showed the fingers **inside** the
+objects: 4-5 mm per side on a 35 mm cube, 7-8 mm on a 24 mm cube, 12 mm on a 30 mm ball. The finger geoms use
+`solref 0.01` with contact `priority 1`. In MuJoCo stiffness from `solref` scales with the effective mass, and these
+objects weigh 10-30 g, so the contact is a soft spring. We log penetration in the insertion study and never did here.
+Priority 1 also means the finger's friction (1.0) replaces the object's: over 10 rig episodes with randomised object
+friction, every grip contact used exactly 1.0. So the friction randomisation, and the "slippery objects" row of the
+fake-real study, never changed the grip.
+
+Development seeds (40000-40039, true object pose, seen shapes), stiff (`solref 0.002`) vs soft: placed 29/40 vs 13/40
+(17 vs 1, p = 1e-4), median deepest contact 0.3 vs 8.4 mm.
+
+Our own bugs on the way: (1) unused objects had contacts switched off, `mj_setConst` cached that, and later objects fell
+through the table; every open-table number from before that fix is invalid and not listed. (2) I aimed at the nominal
+tip height; the fingertips rise as they close, so a ball was pinched above its middle.
+
+**Gate, written before the run** (`contact_check.py`, rig env, registered seeds 10000-10199, 1 ms step, soft vs stiff):
+if `ppo_2M_s0` leads `servo` by < 10 points with stiff contacts, its lead was mostly the soft twin, and it is not the
+learned grasp of the benchmark. My prediction: PPO drops by 10-20 points, `servo` rises, PPO still ahead.
+Alternative explanation for a drop: PPO is simply out of its training distribution, not exploiting anything.
