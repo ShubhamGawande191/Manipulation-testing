@@ -14,6 +14,7 @@ whether learning (IL, then IL + RL) fixes that stage better than a fair scripted
 - `grasp_headroom.py`: paired evaluation of the existing grasp policies against scripted baselines.
 - `contact_check.py`: the same grasp comparison with soft (as shipped) and rigid finger contacts.
 - `bench.py`: open-table command transfer in the twin; one switch per factor (`why`, `check`, `contact`, `ladder`).
+- `real_logs.py`: lag, resting error and lost grips in public SO-101 recordings, and the same measures on the twin.
 - `panel_probe.py`: where the browser panel's simulated transfer works, and what a click on a tall object costs.
 - Panel: `src/robot_manipulator/assistant/` (`tracks/embodied-assistant`); grasp: `tracks/rig-autoreset`.
 

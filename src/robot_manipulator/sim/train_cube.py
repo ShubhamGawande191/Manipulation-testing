@@ -34,6 +34,8 @@ def make_env(twin: str = "train", seed: int = 0, reward: str = "dense"):
         "train": cp.CubeDR(),
         "shifted": cp.SHIFTED,
         "clean": cp.CubeDR(enabled=False),
+        # training twin with the lag of public SO-101 logs (tracks/command-pick-place/real_logs.py)
+        "fleet_lag": dataclasses.replace(cp.CubeDR(), delay_steps=(4, 5)),
         "exact": cp.EXACT,  # training twin with a perfect camera
         "shifted_exact": dataclasses.replace(
             cp.SHIFTED, bias_xy=(0.0, 0.0), det_std=0.0, yaw_std_deg=0.0

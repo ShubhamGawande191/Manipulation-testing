@@ -275,3 +275,27 @@ Seeds 50000-50199, paired, n = 200 per cell, sim only. Success [95 %], median ti
 - Limits: one demo seed, one IL seed, 3 RL seeds, one fixed reward; the twin has never been compared with the real arm
   on this task. RL alone at 600k steps says little about RL with ten times more.
 - Full runner in the twin (photo -> detection -> motion -> photo), IL policy: 8/8 at full speed, 6/6 at 40 % speed.
+
+### What 2,499 real SO-101 recordings say about the twin (2026-12-24)
+
+ArmnetBench v0.1 single-arm, Apache 2.0, revision 1db69c8, joints only (58 MB, no video), 20 Hz, degrees. Script:
+`real_logs.py`. Other people's arms with the stock gripper and a different recording loop: lag and shape compare, jaw
+angles do not. `transfer_cube` is in the bimanual release and was not used.
+
+| target to measurement, median lag (ms) | pan | lift | elbow | wrist flex | wrist roll |
+|---|---|---|---|---|---|
+| real, 2,099 policy episodes | 162 | 175 | 175 | 162 | 162 |
+| real, 5-95 % of episodes | 138-188 | 162-212 | 162-188 | 138-175 | 138-188 |
+| training twin (n = 40) | 75 | 112 | 131 | 125 | 56 |
+| training twin, 5-95 % | 38-125 | 49-175 | 49-189 | 49-188 | 25-311 |
+| `SHIFTED` twin | 212 | 275 | 288 | 312 | 388 |
+
+- **The training twin reacts too fast**, most of all in the base, where real arms lie outside its range.
+- **It does not matter for this task.** New twin `fleet_lag` (4-5 delay steps; median lags 175-225 ms, so at or a little
+  past the real ones), seeds 41000-41099: script 95/100, imitation 94/100, imitation + RL 95/100. No retraining for lag.
+- Resting error of the arm joints, 0.25-1.4 deg median, is of the size the twin has (0.2-0.9).
+- A real jaw stops dead on an object: median drift 0.2 deg over a hold in the policy episodes. The old soft twin, where
+  the jaw read closed and the cube crept out, was wrong in kind, not only in degree.
+- Block stacking: of 218 failed policy episodes only 81 contain a hold of 1 s or more, and 1 of those loses its grip.
+  On real arms the grasp is where it fails, not the carrying. (Holds are inferred from the jaw being stopped at least
+  4 deg short of its target, so thin objects can be missed.) This points the next RL question at grasping and trying again.
