@@ -23,27 +23,56 @@
       material="column"/>
     <camera name="workspace_cam" mode="fixed" pos="0.0474 0.0998 0.5006" xyaxes="0.03368 -0.998 -0.05353 0.91468 0.0092 0.40408" fovy="48.3"/>
     <body name="leader" pos="0.0000 0.2290 0">
-      <geom type="mesh" mesh="base_motor_holder_so101_v1" pos="0.00615936 -9.28791e-06 0.0488309" quat="-0.00298583 0.740446 0.00270561 0.672104" group="2" rgba="0.25 0.55 0.95 1" contype="0" conaffinity="0"/>
-      <geom type="mesh" mesh="base_so101_v2" pos="0.0128157 -3.59712e-06 0.0166978" quat="0.639474 -0.63996 -0.301085 -0.30145" group="2" rgba="0.25 0.55 0.95 1" contype="0" conaffinity="0"/>
-      <geom type="mesh" mesh="sts3215_03a_v1" pos="0.0274072 -3.24805e-09 0.0438176" quat="0.50631 0.49361 0.49361 0.50631" group="2" rgba="0.25 0.55 0.95 1" contype="0" conaffinity="0"/>
-      <geom type="mesh" mesh="waveshare_mounting_plate_so101_v2" pos="-0.0285877 -0.000199 0.0474203" quat="0.707107 -0.707107 -1.93613e-05 -1.93613e-05" group="2" rgba="0.25 0.55 0.95 1" contype="0" conaffinity="0"/>
-      <geom type="mesh" mesh="sts3215_03a_v1" pos="0.0452215 0.0297222 0.105172" quat="0.624511 -0.00793212 0.00991864 -0.780913" group="2" rgba="0.25 0.55 0.95 1" contype="0" conaffinity="0"/>
-      <geom type="mesh" mesh="motor_holder_so101_base_v1" pos="0.0463566 0.0320031 0.0863117" quat="0.705779 0.0733766 0.700319 -0.0777482" group="2" rgba="0.25 0.55 0.95 1" contype="0" conaffinity="0"/>
-      <geom type="mesh" mesh="rotation_pitch_so101_v1" pos="0.044768 0.0262315 0.0557092" quat="-0.0230028 0.10769 0.978089 -0.176681" group="2" rgba="0.25 0.55 0.95 1" contype="0" conaffinity="0"/>
-      <geom type="mesh" mesh="sts3215_03a_v1" pos="0.0204829 -0.0800506 0.0997318" quat="0.619189 0.106906 0.101581 -0.77127" group="2" rgba="0.25 0.55 0.95 1" contype="0" conaffinity="0"/>
-      <geom type="mesh" mesh="upper_arm_so101_v1" pos="0.0326965 -0.0270328 0.0982634" quat="0.503368 -0.460779 -0.367461 -0.631883" group="2" rgba="0.25 0.55 0.95 1" contype="0" conaffinity="0"/>
-      <geom type="mesh" mesh="under_arm_so101_v1" pos="0.0322431 -0.0331858 0.119417" quat="0.417707 0.585017 0.484785 -0.498257" group="2" rgba="0.25 0.55 0.95 1" contype="0" conaffinity="0"/>
-      <geom type="mesh" mesh="motor_holder_so101_wrist_v1" pos="0.0427455 0.0165049 0.132252" quat="0.492406 -0.390811 0.591618 -0.504768" group="2" rgba="0.25 0.55 0.95 1" contype="0" conaffinity="0"/>
-      <geom type="mesh" mesh="sts3215_03a_v1" pos="0.0462451 0.034265 0.13807" quat="-0.473452 0.505964 0.392135 0.60504" group="2" rgba="0.25 0.55 0.95 1" contype="0" conaffinity="0"/>
-      <geom type="mesh" mesh="sts3215_03a_no_horn_v1" pos="0.041211 0.0656653 0.100561" quat="0.519268 -0.361352 0.671902 -0.38514" group="2" rgba="0.25 0.55 0.95 1" contype="0" conaffinity="0"/>
-      <geom type="mesh" mesh="wrist_roll_pitch_so101_v2" pos="0.0476084 0.0580965 0.113878" quat="0.636296 -0.0433572 0.387056 -0.665909" group="2" rgba="0.25 0.55 0.95 1" contype="0" conaffinity="0"/>
-      <geom type="mesh" mesh="sts3215_03a_v1" pos="0.0656388 0.0783093 0.0636782" quat="0.710613 0.202823 0.666601 0.0976528" group="2" rgba="0.25 0.55 0.95 1" contype="0" conaffinity="0"/>
-      <geom type="mesh" mesh="wrist_roll_follower_so101_v1" pos="0.0477698 0.0836105 0.0589676" quat="-0.0736434 0.696206 -0.665542 -0.258702" group="2" rgba="0.25 0.55 0.95 1" contype="0" conaffinity="0"/>
-      <geom type="mesh" mesh="wrist_roll_follower_so101_gripper_part0_v1" pos="0.0388297 0.0977494 0.031181" quat="-0.200819 0.962215 -0.112178 0.145707" group="2" rgba="0.25 0.55 0.95 1" contype="0" conaffinity="0"/>
-      <geom type="mesh" mesh="wrist_roll_follower_so101_camera_mount" pos="0.0650301 0.129655 0.0735001" quat="0.538897 -0.467306 0.543944 0.441974" group="2" rgba="0.25 0.55 0.95 1" contype="0" conaffinity="0"/>
-      <geom type="mesh" mesh="moving_jaw_so101_v1" pos="0.0777214 0.0863468 0.0413096" quat="-0.215241 0.973367 -0.0784931 -0.00818449" group="2" rgba="0.25 0.55 0.95 1" contype="0" conaffinity="0"/>
-      <geom type="mesh" mesh="moving_jaw_so101_gripper_part0_v1" pos="0.0792142 0.0926128 0.02764" quat="-0.209401 0.97472 -0.0778485 -0.00357144" group="2" rgba="0.25 0.55 0.95 1" contype="0" conaffinity="0"/>
-      <geom type="mesh" mesh="moving_jaw_so101_gripper_part1_v1" pos="0.078102 0.105382 0.000485458" quat="-0.226095 0.957021 -0.0398051 -0.177223" group="2" rgba="0.25 0.55 0.95 1" contype="0" conaffinity="0"/>
+      <geom type="mesh" mesh="base_motor_holder_so101_v1" pos="-0.006365 -9.9e-05 -0.0024" quat="0.5 0.5 0.5 0.5" group="2" rgba="0.25 0.55 0.95 1" contype="0" conaffinity="0"/>
+      <geom type="mesh" mesh="base_so101_v2" pos="-0.006365 4.35049e-17 -0.0024" quat="-0.5 -0.5 -0.5 -0.5" group="2" rgba="0.25 0.55 0.95 1" contype="0" conaffinity="0"/>
+      <geom type="mesh" mesh="sts3215_03a_v1" pos="0.0263353 1.41336e-18 0.0437" quat="1 6.66134e-16 6.66134e-16 6.66134e-16" group="2" rgba="0.25 0.55 0.95 1" contype="0" conaffinity="0"/>
+      <geom type="mesh" mesh="waveshare_mounting_plate_so101_v2" pos="-0.0309827 -0.000199 0.0474" quat="-0.5 -0.5 -0.5 -0.5" group="2" rgba="0.25 0.55 0.95 1" contype="0" conaffinity="0"/>
+      <geom type="mesh" mesh="sts3215_03a_v1" pos="0.0451067 0.029748 0.1041" quat="-0.0782072 -0.702769 0.0782072 -0.702769" group="2" rgba="0.25 0.55 0.95 1" contype="0" conaffinity="0"/>
+      <geom type="box" size="0.023 0.015 0.01" pos="0.0451067 0.029748 0.1011" quat="0.0782072 0.702769 -0.0782072 0.702769" contype="1" conaffinity="1" group="3" rgba="0.2 0.4 0.9 0.4"/>
+      <geom type="mesh" mesh="motor_holder_so101_base_v1" pos="0.0538701 0.0659061 0.04655" quat="0.702769 0.0782072 0.702769 -0.0782072" group="2" rgba="0.25 0.55 0.95 1" contype="0" conaffinity="0"/>
+      <geom type="box" size="0.038 0.025 0.02" pos="0.0443315 0.0243884 0.0624" quat="0.702769 0.0782072 0.702769 -0.0782072" contype="1" conaffinity="1" group="3" rgba="0.2 0.4 0.9 0.4"/>
+      <geom type="mesh" mesh="rotation_pitch_so101_v1" pos="0.0361315 -0.0118977 0.016" quat="-0.441632 -0.441632 0.552233 0.552233" group="2" rgba="0.25 0.55 0.95 1" contype="0" conaffinity="0"/>
+      <geom type="mesh" mesh="sts3215_03a_v1" pos="0.0204367 -0.0797207 0.0987063" quat="0.025911 -0.683647 0.180627 -0.706632" group="2" rgba="0.25 0.55 0.95 1" contype="0" conaffinity="0"/>
+      <geom type="box" size="0.01 0.07 0.03" pos="0.0312173 -0.0259702 0.0991579" quat="-0.025911 0.683647 -0.180627 0.706632" contype="1" conaffinity="1" group="3" rgba="0.2 0.4 0.9 0.4"/>
+      <geom type="mesh" mesh="upper_arm_so101_v1" pos="0.0326705 -0.0277092 0.0861979" quat="-0.481342 -0.611135 -0.355689 -0.517986" group="2" rgba="0.25 0.55 0.95 1" contype="0" conaffinity="0"/>
+      <geom type="box" size="0.01 0.02 0.015" pos="0.0194574 -0.0863405 0.0951111" quat="0.481342 0.611135 0.355689 0.517986" contype="1" conaffinity="1" group="3" rgba="0.2 0.4 0.9 0.4"/>
+      <geom type="mesh" mesh="under_arm_so101_v1" pos="0.0354183 -0.0155161 0.0908988" quat="0.489864 -0.389764 0.589987 -0.509934" group="2" rgba="0.25 0.55 0.95 1" contype="0" conaffinity="0"/>
+      <geom type="box" size="0.07 0.01 0.03" pos="0.0309373 -0.0354001 0.119692" quat="0.489864 -0.389764 0.589987 -0.509934" contype="1" conaffinity="1" group="3" rgba="0.2 0.4 0.9 0.4"/>
+      <geom type="mesh" mesh="motor_holder_so101_wrist_v1" pos="0.0356134 -0.0155601 0.0908988" quat="0.489864 -0.389764 0.589987 -0.509934" group="2" rgba="0.25 0.55 0.95 1" contype="0" conaffinity="0"/>
+      <geom type="box" size="0.023 0.013 0.018" pos="0.0471515 0.0356385 0.138149" quat="0.489864 -0.389764 0.589987 -0.509934" contype="1" conaffinity="1" group="3" rgba="0.2 0.4 0.9 0.4"/>
+      <geom type="mesh" mesh="sts3215_03a_v1" pos="0.0458985 0.0332624 0.137877" quat="0.509934 0.589987 0.389764 0.489864" group="2" rgba="0.25 0.55 0.95 1" contype="0" conaffinity="0"/>
+      <geom type="mesh" mesh="sts3215_03a_no_horn_v1" pos="0.0409025 0.0652221 0.101643" quat="0.213418 -0.97068 0.108022 -0.0237501" group="2" rgba="0.25 0.55 0.95 1" contype="0" conaffinity="0"/>
+      <geom type="box" size="0.029 0.015 0.018" pos="0.0457802 0.0641229 0.101643" quat="-0.213418 0.97068 -0.108022 0.0237501" contype="1" conaffinity="1" group="3" rgba="0.2 0.4 0.9 0.4"/>
+      <geom type="mesh" mesh="wrist_roll_pitch_so101_v2" pos="0.0517688 0.0565817 0.114715" quat="-0.108022 0.0237501 0.213418 -0.97068" group="2" rgba="0.25 0.55 0.95 1" contype="0" conaffinity="0"/>
+      <geom type="box" size="0.027 0.01 0.03" pos="0.0500555 0.053528 0.121977" quat="0.108022 -0.0237501 -0.213418 0.97068" contype="1" conaffinity="1" group="3" rgba="0.2 0.4 0.9 0.4"/>
+      <geom type="mesh" mesh="sts3215_03a_v1" pos="0.0645663 0.0783979 0.0636092" quat="0.838388 -0.537378 0.04123 -0.0814224" group="2" rgba="0.25 0.55 0.95 1" contype="0" conaffinity="0"/>
+      <geom type="mesh" mesh="wrist_roll_follower_so101_v1" pos="0.0546994 0.0695422 0.0854389" quat="-0.212846 0.972814 -0.0867283 0.0284203" group="2" rgba="0.25 0.55 0.95 1" contype="0" conaffinity="0"/>
+      <geom type="box" size="0.01 0.01 0.018" pos="0.0546994 0.0695422 0.0854389" quat="-0.212846 0.972814 -0.0867283 0.0284203" contype="1" conaffinity="1" group="3" rgba="0.2 0.4 0.9 0.4"/>
+      <geom type="box" size="0.0325 0.015 0.015" pos="0.0543915 0.0795802 0.0646508" quat="0.972814 0.212846 -0.0284203 -0.0867283" contype="1" conaffinity="1" group="3" rgba="0.2 0.4 0.9 0.4"/>
+      <geom type="box" size="0.01 0.015 0.005" pos="0.0349095 0.0908336 0.0479157" quat="0.972814 0.212846 -0.0284203 -0.0867283" contype="1" conaffinity="1" group="3" rgba="0.2 0.4 0.9 0.4"/>
+      <geom type="sphere" size="0.00075 0 0" pos="0.0561698 0.112919 -0.00716653" quat="0.972814 0.212846 -0.0284203 -0.0867283" contype="1" conaffinity="1" group="3" rgba="0.2 0.4 0.9 0.4"/>
+      <geom type="sphere" size="0.00075 0 0" pos="0.0563953 0.114617 -0.00252264" quat="0.972814 0.212846 -0.0284203 -0.0867283" contype="1" conaffinity="1" group="3" rgba="0.2 0.4 0.9 0.4"/>
+      <geom type="sphere" size="0.00075 0 0" pos="0.0552988 0.108356 -0.00545599" quat="0.972814 0.212846 -0.0284203 -0.0867283" contype="1" conaffinity="1" group="3" rgba="0.2 0.4 0.9 0.4"/>
+      <geom type="mesh" mesh="wrist_roll_follower_so101_gripper_part0_v1" pos="0.0546994 0.0695422 0.0854389" quat="-0.212846 0.972814 -0.0867283 0.0284203" group="2" rgba="0.25 0.55 0.95 1" contype="0" conaffinity="0"/>
+      <geom type="capsule" size="0.0011 0.002 0" pos="0.0554692 0.1139 -0.00899863" quat="0.537712 0.838174 -0.081406 -0.0412624" contype="1" conaffinity="1" group="3" rgba="0.2 0.4 0.9 0.4"/>
+      <geom type="box" size="0.001 0.004 0.004" pos="0.0550265 0.111936 -0.0046413" quat="0.972814 0.212846 -0.0284203 -0.0867283" contype="1" conaffinity="1" group="3" rgba="0.2 0.4 0.9 0.4"/>
+      <geom type="box" size="0.001 0.005 0.006" pos="0.0525465 0.109111 0.00231552" quat="0.972814 0.212846 -0.0284203 -0.0867283" contype="1" conaffinity="1" group="3" rgba="0.2 0.4 0.9 0.4"/>
+      <geom type="box" size="0.001 0.009 0.008" pos="0.0492334 0.102134 0.0184427" quat="0.972814 0.212846 -0.0284203 -0.0867283" contype="1" conaffinity="1" group="3" rgba="0.2 0.4 0.9 0.4"/>
+      <geom type="box" size="0.001 0.01 0.008" pos="0.0456467 0.094399 0.0362929" quat="0.972814 0.212846 -0.0284203 -0.0867283" contype="1" conaffinity="1" group="3" rgba="0.2 0.4 0.9 0.4"/>
+      <geom type="mesh" mesh="wrist_roll_follower_so101_camera_mount" pos="0.0546994 0.0695422 0.0854389" quat="0.212846 -0.972814 0.0867283 -0.0284203" group="2" rgba="0.25 0.55 0.95 1" contype="0" conaffinity="0"/>
+      <geom type="box" size="0.019 0.019 0.0005" pos="0.0673242 0.142069 0.0686301" quat="0.993408 -0.0743202 -0.00492986 -0.0871401" contype="1" conaffinity="1" group="3" rgba="0.2 0.4 0.9 0.4"/>
+      <geom type="cylinder" size="0.007 0.00475 0" pos="0.0653392 0.141637 0.0633977" quat="0.993408 -0.0743202 -0.00492986 -0.0871401" contype="1" conaffinity="1" group="3" rgba="0.2 0.4 0.9 0.4"/>
+      <geom type="box" size="0.015 0.015 0.003" pos="0.0598285 0.109684 0.0699601" quat="0.972814 0.212846 -0.0284203 -0.0867283" contype="1" conaffinity="1" group="3" rgba="0.2 0.4 0.9 0.4"/>
+      <geom type="box" size="0.021 0.021 0.003" pos="0.0669249 0.140335 0.0734813" quat="0.994058 -0.059316 -0.00380161 -0.091187" contype="1" conaffinity="1" group="3" rgba="0.2 0.4 0.9 0.4"/>
+      <geom type="mesh" mesh="moving_jaw_so101_v1" pos="0.0768268 0.0759585 0.0637551" quat="0.537378 0.838388 -0.0814224 -0.04123" group="2" rgba="0.25 0.55 0.95 1" contype="0" conaffinity="0"/>
+      <geom type="mesh" mesh="moving_jaw_so101_gripper_part0_v1" pos="0.0768268 0.0759585 0.0637551" quat="0.537378 0.838388 -0.0814224 -0.04123" group="2" rgba="0.25 0.55 0.95 1" contype="0" conaffinity="0"/>
+      <geom type="mesh" mesh="moving_jaw_so101_gripper_part1_v1" pos="0.0768268 0.0759585 0.0637551" quat="0.537378 0.838388 -0.0814224 -0.04123" group="2" rgba="0.25 0.55 0.95 1" contype="0" conaffinity="0"/>
+      <geom type="box" size="0.01 0.01 0.015" pos="0.0780099 0.0811886 0.0519121" quat="0.537378 0.838388 -0.0814224 -0.04123" contype="1" conaffinity="1" group="3" rgba="0.2 0.4 0.9 0.4"/>
+      <geom type="sphere" size="0.00075 0 0" pos="0.0721724 0.109777 -0.00739774" quat="0.537378 0.838388 -0.0814224 -0.04123" contype="1" conaffinity="1" group="3" rgba="0.2 0.4 0.9 0.4"/>
+      <geom type="sphere" size="0.00075 0 0" pos="0.0713328 0.105394 -0.00560338" quat="0.537378 0.838388 -0.0814224 -0.04123" contype="1" conaffinity="1" group="3" rgba="0.2 0.4 0.9 0.4"/>
+      <geom type="sphere" size="0.00075 0 0" pos="0.0724293 0.111654 -0.00267004" quat="0.537378 0.838388 -0.0814224 -0.04123" contype="1" conaffinity="1" group="3" rgba="0.2 0.4 0.9 0.4"/>
+      <geom type="box" size="0.001 0.004 0.004" pos="0.0727468 0.109235 -0.00538075" quat="0.537378 0.838388 -0.0814224 -0.04123" contype="1" conaffinity="1" group="3" rgba="0.2 0.4 0.9 0.4"/>
+      <geom type="box" size="0.001 0.005 0.006" pos="0.0738836 0.10519 0.002826" quat="0.537378 0.838388 -0.0814224 -0.04123" contype="1" conaffinity="1" group="3" rgba="0.2 0.4 0.9 0.4"/>
     </body>
   </worldbody>
 </mujoco>

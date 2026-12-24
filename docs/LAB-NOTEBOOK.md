@@ -4,6 +4,20 @@ Dated entries: what we tried, what came out (with n and intervals), what was wro
 decided what we did. This is the raw material for the blog posts; the runbook holds the procedures,
 `.colony/tasks.yaml` holds what's next. Negative results and our own mistakes go in here too.
 
+## 2026-12-24 (one dot to a pose)
+
+Dot + SAM 2.1 tiny + calibrated camera, no pose model, 8 unseen shapes, n = 199, simulation: 2.4 mm median, 76 % within 5 mm
+(the bare dot: 19.6 mm). Pushing the object and looking again was meant to give its height; it beat one photo but not a plain guess of
+24 mm. Lesson: put the dumbest baseline into the gate, not only the previous version. Details: agent-teleop issue 002.
+
+## 2026-12-24 (the leader in the bench twin was broken)
+
+The user saw it in a video. `scene build` wrote every mesh with its offset applied twice, so the leader's parts lay 2-65 mm
+off, and it skipped the collision boxes, so the arm was a ghost although the runbook calls it an obstacle. Fixed, rebuilt,
+tested (`tests/test_sim_scene_leader.py`). 200 cube commands rerun: identical outcomes, no contact with the leader in 3 full
+runs, closest approach 14 mm. Older twin studies near the leader's side did not see that obstacle.
+Lesson: look at the whole picture, not only at the part under study; and test that an obstacle can be hit.
+
 ## 2026-12-24 (looking again after a miss)
 
 Issues 001 and 002 of `command-pick-place`; twin only, 400 paired commands each. With a camera 1-2 cm off, trying the same

@@ -44,10 +44,17 @@ def leader_geoms(pose_deg: np.ndarray) -> list[str]:
     for g in range(m.ngeom):
         if m.geom_bodyid[g] == 0:  # world (floor)
             continue
-        quat = np.zeros(4)
+        pos, quat = d.geom_xpos[g].copy(), np.zeros(4)
         mujoco.mju_mat2Quat(quat, d.geom_xmat[g])
-        common = f'pos="{_q(d.geom_xpos[g])}" quat="{_q(quat)}" contype="1" conaffinity="1"'
         gtype = m.geom_type[g]
+        if gtype == mujoco.mjtGeom.mjGEOM_MESH:
+            # The compiler moves a mesh to its inertia frame and does so again when it reads the
+            # scene, so write the pose of the mesh file's own frame.
+            i, inv = m.geom_dataid[g], (np.zeros(3), np.zeros(4))
+            mujoco.mju_negPose(*inv, m.mesh_pos[i], m.mesh_quat[i])
+            p, q0 = pos.copy(), quat.copy()
+            mujoco.mju_mulPose(pos, quat, p, q0, *inv)
+        common = f'pos="{_q(pos)}" quat="{_q(quat)}" contype="1" conaffinity="1"'
         if gtype == mujoco.mjtGeom.mjGEOM_MESH:
             mesh = m.mesh(m.geom_dataid[g]).name
             lines.append(
@@ -56,15 +63,15 @@ def leader_geoms(pose_deg: np.ndarray) -> list[str]:
             )
         else:
             names = {
-                mujoco.mjtGeom.mjGEOM_BOX: "box",
-                mujoco.mjtGeom.mjGEOM_SPHERE: "sphere",
-                mujoco.mjtGeom.mjGEOM_CAPSULE: "capsule",
-                mujoco.mjtGeom.mjGEOM_CYLINDER: "cylinder",
+                int(mujoco.mjtGeom.mjGEOM_BOX): "box",
+                int(mujoco.mjtGeom.mjGEOM_SPHERE): "sphere",
+                int(mujoco.mjtGeom.mjGEOM_CAPSULE): "capsule",
+                int(mujoco.mjtGeom.mjGEOM_CYLINDER): "cylinder",
             }
-            if gtype not in names:
+            if int(gtype) not in names:
                 continue
             lines.append(
-                f'<geom type="{names[gtype]}" size="{_q(m.geom_size[g])}" {common} '
+                f'<geom type="{names[int(gtype)]}" size="{_q(m.geom_size[g])}" {common} '
                 f'group="3" rgba="0.2 0.4 0.9 0.4"/>'
             )
     return lines
