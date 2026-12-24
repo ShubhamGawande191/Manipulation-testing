@@ -33,6 +33,13 @@ def test_search_goes_to_both_sides_of_the_first_aim(outcome, axis):
     assert abs(d2[axis]) == pytest.approx(rt.STEP) and abs(d2[1 - axis]) < 1e-9
 
 
+@pytest.mark.parametrize("side", [1, -1])
+def test_search_starts_where_the_cube_was_pushed(side):
+    after = CUBE + tr.frame(0.3).T @ [0.001, side * 0.006]
+    aim = rt.pushed([a_try(rt.EMPTY, after)])
+    assert np.allclose(tr.frame(0.3) @ aim.cube, [0, side * rt.STEP])
+
+
 def test_learner_sees_the_same_after_turning_the_scene():
     """Outcome, photo and encoders enter in the jaw frame; only the last three say where."""
 

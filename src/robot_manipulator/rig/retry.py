@@ -20,6 +20,7 @@ import numpy as np
 
 EMPTY, DROPPED, PLACED, BLOCKED = "empty", "dropped", "placed", "blocked"
 STEP = 0.014  # m, how far to search: the fingers catch a cube up to about 10 mm off along them
+SEEN = 0.002  # m, a smaller move of the cube between two photos means nothing
 MAX_SHIFT = 0.030  # m, no correction beyond this: look for another cause instead
 
 
@@ -78,4 +79,20 @@ def searching(tries: list[Try]) -> Aim | None:
     return Aim(t.aim.cube, t.aim.place)
 
 
-RULES = {"once": once, "blind": blind, "searching": searching}
+def pushed(tries: list[Try]) -> Aim | None:
+    """Like `searching`, but closing on nothing pushes the cube away: search first where it went.
+
+    Learned policies found this. In 1005 empty closes on the twin that moved the cube more than
+    3 mm along the fingers, it lay on that side 96 % of the time."""
+    if not tries or tries[-1].outcome not in (EMPTY, DROPPED) or tries[-1].after is None:
+        return searching(tries)
+    t = tries[-1]
+    along = np.array([-np.sin(t.jaw), np.cos(t.jaw)])
+    moved = float((t.after - t.cube) @ along)
+    if abs(moved) < SEEN:  # camera noise
+        return searching(tries)
+    shift = np.sign(moved) * STEP * along
+    return Aim(t.aim.cube + shift, t.aim.place + shift).clipped()
+
+
+RULES = {"once": once, "blind": blind, "searching": searching, "pushed": pushed}

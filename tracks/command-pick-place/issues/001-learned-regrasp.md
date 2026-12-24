@@ -1,6 +1,6 @@
 ---
 id: so101-lab/command-pick-place/001
-status: open
+status: closed
 track: command-pick-place
 opened: 2026-12-24
 ---
@@ -40,4 +40,21 @@ was removed. Added to the final test, outside the gates: `blind` (same try again
 (`once` only). Gates unchanged.
 
 ## Result
-(pending)
+**Pending by the gates: RL gains 9.95 points on the second try where 10 were required. The rule goes to the arm.** RL was
+not needed either: regression on the same data does as well (6 vs 10 discordant, p = 0.45). Twin only, 400 paired commands,
+191 with a failed first try, `runs/retry_v2`; 7249 corrections of training data, about 2 core-hours.
+
+| arm | second try after a miss | vs rule | within 3 tries |
+|---|---|---|---|
+| same try again | 70/191 = 37 % [30-44] | +13 -91 | 294/400 = 74 % [69-78] |
+| rule `searching` | 148/191 = 77 % [71-83] | | 381/400 = 95 % [93-97] |
+| RL | 167/191 = 87 % [82-91] | +27 -8, p = 0.002 | 392/400 = 98 % [96-99] |
+| regression | 171/191 = 90 % [84-93] | +29 -6, p = 0.0001 | 391/400 = 98 % [96-99] |
+
+- By twin, second try: `wide` rule 45, RL 53, regression 54 of 68; `far` 103, 114, 117 of 123.
+- My prediction that regression would aim between the two sides was wrong, because the side is observable. Fingers that
+  close on nothing push the cube away; if it moved more than 3 mm along them, it lay on that side 95-97 % of the time. After an
+  empty close: rule 9/27, RL 22/27, regression 22/27. After a blocked descent no single signal tells the side (below 62 %).
+- Most of the gain over "same try again" comes from subtracting the misplacement the photo shows.
+- Centring the grasp: 130 vs 124 of 200 first tries on `wide`, 77 vs 75 on `far` (+27 -19, p = 0.30): no gain shown.
+- Next: the push signal as one line in the rule, issue 002.
