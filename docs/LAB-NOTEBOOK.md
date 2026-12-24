@@ -4,6 +4,23 @@ Dated entries: what we tried, what came out (with n and intervals), what was wro
 decided what we did. This is the raw material for the blog posts; the runbook holds the procedures,
 `.colony/tasks.yaml` holds what's next. Negative results and our own mistakes go in here too.
 
+## 2026-12-24
+
+**MiniLab, twin only, draft key sizes: why unplayed keys get pushed, and what stops it (issue 001).**
+
+- The push happens at the bottom of the stroke. On the nominal keyboard it is always the key below the
+  target; on misplaced keyboards the side follows the placement. Practice cannot fix it: a push below
+  the trigger sends no MIDI.
+- Correction: the fingertip is domed (10 mm wide at the tip, 18.5 mm at 5 mm up), not an 18 mm block.
+- Correction: "about 42 s of the 60 s" on neighbouring keys in the 2026-12-15 entry counted contact points.
+  The time is 16.8 s of 61.8 s.
+- Negative result: re-aiming or pressing less deep, 5 variants on 11 keyboards, none passed its gate.
+- A simulated 8 mm removable tip pushed no neighbour on 11/11 keyboards with 561/561 notes on time. To be
+  drawn after the real fingertips and keys are measured.
+- Harness finding on `FakeBackend`: after a slow policy call, late ticks run back to back, so commands can
+  move about 7 times faster than the speed cap. Open; blocks live runs of slow methods.
+- Plan for the control blog: `tracks/minilab/BLOG-CONTROL.md`.
+
 ## 2026-12-15
 
 **MiniLab Jingle Bells on the twin: speed, keyboard placement, and a practice bug. Same caveat as

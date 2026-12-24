@@ -11,6 +11,7 @@ automatic ground-truth score.
 
 ## Files
 - `PLAN.md`: the locked project plan (phases, task suite v0, claim rules).
+- `BLOG-CONTROL.md`: the control and timing blog: question, test pieces, methods, gates.
 - `KICKOFF.md`: the session brief for the MiniLab sim work (MuJoCo 4 + Playground).
 - Code: `src/robot_manipulator/sim/` (`minilab*.py`), `src/robot_manipulator/io/midi.py`,
   `src/robot_manipulator/eval/scorer.py`; geometry in `config/minilab.yaml`.
