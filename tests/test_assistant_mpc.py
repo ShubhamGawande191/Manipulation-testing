@@ -130,3 +130,18 @@ def test_a_thing_resting_on_the_table_is_not_taken_for_sag():
     s.command({"do": "move", "x": 1e3 * tip[0], "y": 1e3 * tip[1], "z": 7})
     assert s.offset[2] <= 0
     assert 1e3 * (s.arm.tip(s.arm.cmd)[2] - TABLE_Z) > 5
+
+
+def test_a_move_ends_when_the_hand_cannot_take_the_angle():
+    s = MpcSession(SimScene(48605))
+    s.planner.plan = lambda q, last, guess, *rest: np.tile(q[:5], (len(guess), 1))  # stands still
+    ticks, tick = [0], s._tick
+
+    def count(q):
+        ticks[0] += 1
+        assert ticks[0] < 1000, "it never gives up"
+        return tick(q)
+
+    s._tick = count
+    pitch = np.degrees(s.arm.cmd[1:4].sum()) - 5
+    assert s.move(s._here(), pitch=pitch).startswith("unreachable: stuck")

@@ -232,7 +232,8 @@ class MpcSession(Session):
         near, last, guess = 0, np.zeros(5), np.tile(arm.cmd[:5], (N, 1))
         told = deque([arm.tip(arm.cmd)], maxlen=int(HZ * DELAY))
         lag0, still, stuck, turned = self._behind(told), 0, 0, 0.0
-        while True:
+        # Steps it may take in all: three times what the way needs and 10 s to settle
+        for _ in range(int((3 * max(total / speed, turning) + 10) / DT)):
             # the point to chase starts beside the fingertip, so it waits for a slow arm
             here = self._here()
             window = slice(near, near + 40)
@@ -287,10 +288,13 @@ class MpcSession(Session):
                 if turned_ok and still >= 6 and (np.linalg.norm(error) < 0.001 or still > 18):
                     self.pitch = float(ph)
                     return "arrived"
+                if still * DT > 4.0:  # the point is right, the angle cannot be had here
+                    return "unreachable: stuck at the wrong angle"
             elif slow:
                 stuck += 1
                 if stuck * DT > 2.0:
                     return "unreachable: stuck on the way"
+        return "unreachable: out of time on the way"
 
     def chase(self, aim, now, low, grip, high=0.06, speed=0.1, sink=0.03, plan=True):
         """Follow a moving target, come down on it when above it, set the gripper to ``grip`` (rad)
