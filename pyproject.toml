@@ -94,6 +94,14 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/robot_manipulator"]
 
+[tool.uv]
+# torch: CVE-2025-3000 is fixed in 2.13. It is pulled in by lerobot and others, never by us.
+constraint-dependencies = ["torch>=2.13.0"]
+# orjson: four memory holes and no fixed release (2026-12-25). Only tensordict asks for it, and it
+# uses the standard json when orjson is missing. The marker is never true, so it is not installed.
+# Take this out once a fixed release exists.
+override-dependencies = ["orjson ; python_version < '3'"]
+
 [tool.ruff]
 line-length = 100
 target-version = "py312"
