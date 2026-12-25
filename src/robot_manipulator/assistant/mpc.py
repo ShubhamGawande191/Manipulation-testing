@@ -35,6 +35,7 @@ ACC = 6.0  # rad/s^2, every arm joint
 HAND = 0.060  # m, half the width of the hand around the fingertip
 OVER = 0.030  # m the fingertip goes over a post: the held cube hangs 12 mm lower
 FAST = 200.0  # mm/s, empty hand, both ends high (the rule swings joints about as fast)
+SHORT = 0.02  # m, below this a move that also turns is timed by the turn
 FLOOR = 0.003  # m kept under the fingers: the arm may stand 3 mm lower than its encoders say
 OFFSET_MAX = 0.008  # m of sag the feedback may take out: more means something is in the way
 LOW = 0.03  # m above the table: below this the hand or what it holds may be touching it
@@ -298,12 +299,14 @@ class MpcSession(Session):
             window = slice(near, near + 40)
             near += int(np.linalg.norm(path[window] - here, axis=1).argmin())
             ahead = along[near] + speed * DT * np.arange(1, N + 1)
-            target = np.stack([np.interp(ahead, along, path[:, i]) for i in range(3)], 1)
-            if total < 1e-3:  # only turning
+            if total < SHORT and turning > 0:
+                # mostly turning: joint play hides so short a way, so go by the clock
                 turned += DT
                 share = np.clip((turned + DT * np.arange(N)) / max(turning, DT), 0, 1)
+                ahead = total * share
             else:
                 share = np.clip(ahead / total, 0, 1)
+            target = np.stack([np.interp(ahead, along, path[:, i]) for i in range(3)], 1)
             end = np.clip((ahead - total + 0.03) / 0.03, 0, 1)  # the angle matters at the end
             plan = self.planner.plan(
                 arm.cmd,
@@ -324,6 +327,7 @@ class MpcSession(Session):
                 self._tick(np.r_[begin[:5] + (i + 1) / TICKS * (plan[0] - begin[:5]), begin[5]])
                 told.append(arm.tip(arm.cmd))
                 if self._behind(told) - lag0 > LAG_STOP:
+                    self.strain = arm.q.copy(), arm.q[:5] - arm.cmd[:5]
                     self._hold(np.r_[arm.q[:5], arm.cmd[5]])  # let go of the strain
                     self.pitch = float(arm.cmd[1:4].sum())
                     return "resistance"

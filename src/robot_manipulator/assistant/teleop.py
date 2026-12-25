@@ -334,6 +334,7 @@ class Session:
             told.append(arm.tip(arm.cmd))
             # behind every recent command, not only the newest: slow motors are no obstacle
             if self._behind(told) - lag0 > LAG_STOP:
+                self.strain = arm.q.copy(), arm.q[:5] - arm.cmd[:5]
                 hold = arm.q.copy()  # let go of the strain instead of pushing on
                 hold[5] = arm.cmd[5]
                 for _ in range(15):
