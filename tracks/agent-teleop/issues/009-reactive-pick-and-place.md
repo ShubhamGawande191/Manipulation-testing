@@ -38,3 +38,20 @@ Tuning only on seeds 48900-48999.
 ## Limits of this test
 The person never touches the arm and the twin has no hand in it. On the bench rule 1 (AGENTS.md) still says torque off while the scene changes, so moving the
 object by hand while the arm runs is not allowed yet. That is the user's decision, and needs a hand check and a speed limit first.
+
+## Result (seeds 78000-78029, code `e66906e`)
+| picked and placed, of 30 | nobody interferes | taken while it comes | taken as it closes in | taken out of the jaws | place moved |
+|---|---|---|---|---|---|
+| `once` | 20 | 0 | 0 | 0 | 0 |
+| `again` | 25 | 24 | 25 | 24 | 23 |
+| `watch` | 25 | 23 | 23 | 24 | 26 |
+
+1. **Reactive: pass.** `watch` loses 3.3 points to the events (80.0 against 83.3 %). The interval, -15.8 to +10.0, does not exclude a loss over 10.
+2. **Watching: pass, by time only.** Success is the same as `again` (difference 0.0 points [-4.2, 4.2]); it is 7.0 s faster [5.7, 10.1]. So the strongest
+   alternative was right about success: looking again after each skill is what makes it reactive.
+3. **Milestone: fail.** 83 % [66-93] without interference, 90 % asked.
+
+- `once` cannot win once something moves; that column only shows that the events are real. In 6 scenes it lost the thing before the person came.
+- 23 of the 29 failures of `watch` are gems (stones with sloping faces), 23 of 35 gem runs. Everything else together: 109 of 115. This split was made after
+  seeing the data, and gems came up more often (7 of 30 scenes) than their share.
+- Only one scene had a scanned thing, so this says nothing about real household shapes.
