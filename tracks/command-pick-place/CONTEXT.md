@@ -59,4 +59,7 @@ whether learning (IL, then IL + RL) fixes that stage better than a fair scripted
    with a scripted push, 77 % setting neighbours aside; one of the two rules works in 89 of 100 scenes. A 5 N instead of 15 N stop costs 26 points.
    No training yet. The 89 was mostly luck (step 10).
 10. Done: `bench.py both`, n = 199. A script that switches between push and set aside: 77 against 76 %, not kept as default. With 12 instead of 6 actions
-    (exploratory, same scenes): 91 against 87 %, 7 points under the ceiling. No training here. Next: the same scenes from pixels, 12 actions, new shapes.
+    (exploratory, same scenes): 91 against 87 %, 7 points under the ceiling. No training here.
+11. Done: `bench.py camera`, n = 150, new shapes, 12 actions. Switch 93 % with perfect outlines, 77 % from one click and photos (35 % if touching neighbours
+    are one patch). 13 of the 30 lost scenes: the wrong object was taken for the target, mostly right after a grip. No training. Next: how much comes back
+    if the script checks what it holds or asks for a second click when unsure.

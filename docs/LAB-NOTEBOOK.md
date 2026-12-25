@@ -87,6 +87,10 @@ the grip, under the 15-point gate for training. Assumes 4 mm camera error; from 
 way down gives +18 points, a new photo after a miss +5.5. Retrying on the jaw encoder alone **lowers** it by 5.5: thin objects
 read as empty jaws and are let go.
 
+**Touching objects from the camera (track `command-pick-place`, simulation, n = 150 paired):** 77 % from one click and photos against 93 % with perfect
+outlines; 35 % if touching neighbours stay one patch, so outline them one by one (SAM, click what is left, repeat). The largest loss is taking the wrong object
+for the target after a grip attempt, and then stopping satisfied. 12 actions are confirmed on new shapes.
+
 **Push or set aside? (track `command-pick-place`, simulation, n = 199 paired):** a script that chooses between them 77 %, set aside alone 76 %, a coin
 flip 73 %. Allowing 12 actions instead of 6 gives 91 and 87 % (exploratory). Lessons: a 21-point gap that seemed to call for learning was mostly an
 arbitrary turn limit, and "one of the two worked in 89 %" was mostly two tries at a chancy task.

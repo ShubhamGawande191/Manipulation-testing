@@ -736,3 +736,38 @@ outlines; switch, perfect outlines; switch, camera, neighbours as connected lump
 blamed on seeing if the target outline was wrong (overlap under 0.3) in some photo.
 
 **My predictions.** Removed 98, set aside 86, switch 90, lumps 55, one by one 72 %, and "which object is the target" as the largest single cause.
+
+### Result: seeing costs 15 points, and no single part of it costs half
+
+n = 150 paired, `simple:4`, seeds 68000-68149, simulation only, 12 actions.
+
+| script | success | median time |
+|---|---|---|
+| neighbours removed, perfect outlines | 99 % [96-100] | 22 s |
+| set aside, perfect outlines | 89 % [83-93] | 64 s |
+| switch, perfect outlines | 93 % [87-96] | 68 s |
+| switch, camera, neighbours as lumps | 35 % [28-43] | 86 s |
+| switch, camera, neighbours one by one | 77 % [70-83] | 81 s |
+
+- *Valid:* passed, 99 %.
+- *12 actions confirmed:* passed, 93 % on new shapes (85 asked).
+- *Switch over set aside:* **failed**, +4.0 [-1.3, 9.3], p = 0.21. Set aside stays the default. Not tested: set aside from the camera.
+- *Camera good enough:* **failed**, -15.3 [-23.3, -8.0], 10 allowed.
+- *Neighbours one by one:* passed, +42 [33, 51] over lumps. Kept.
+- *Something to learn:* **failed**. The loss (15.3) is just over the 15 asked, but the largest stage explains 13 of 30 lost scenes, not half. No training.
+
+**Where the 30 lost scenes went.** Lost the target in a later photo 13, never had it (first outline wrong) 3, neighbours badly outlined 3, nothing wrong with the
+seeing 11. The first 13 are the ones to fix: in the 17 scenes where this happened the camera script succeeded 4 times, perfect outlines 16 times.
+In the 121 scenes that were seen properly it was 106 against 112.
+
+**When the target gets lost (looked at afterwards).** In 12 of 17 scenes right after an attempt to grip it. That is when it may be anywhere: at the goal, dropped,
+or still in place, so the "it did not move far" clue is weakest. In 12 scenes the script stopped early, sure that it was done, and was wrong;
+in 10 of these it was looking at another thing. With perfect outlines this happened once. A robot that is wrong and satisfied is worse than one that fails and knows it.
+
+**A crash worth telling.** The first launch died on a photo whose outline fitted no grip: "some grip always fits" had held in every test with perfect outlines.
+My runner then computed the remaining scenes and threw them away. Both are fixed; 430 of 750 runs were kept (8 of 8 replayed identically).
+
+**Predictions.** Removed 98 (99), set aside 86 (89), switch 90 (93), lumps 55 (35), one by one 72 (77). "Which object is the target" as the largest single cause: right,
+though smaller than I thought.
+
+**Limits.** One simulated lamp with hard shadows, plain colours, a photo of the empty table. The object's height is still given, not seen.
