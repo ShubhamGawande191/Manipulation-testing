@@ -1150,7 +1150,7 @@ def study(arms, n, seed, workers, out):
         for c in arms.values()
         for i in range(0, n, step)
     ]
-    parts = [None] * len(jobs)
+    parts, failed = [None] * len(jobs), []
     if out and Path(f"{out}.partial").exists():  # go on after a crash
         for line in Path(f"{out}.partial").read_text().splitlines():
             i, job, part = json.loads(line)
@@ -1160,10 +1160,15 @@ def study(arms, n, seed, workers, out):
         todo = {ex.submit(chunk, j): i for i, j in enumerate(jobs) if parts[i] is None}
         for done in as_completed(todo):  # saved as they finish: a crash loses nothing else
             i = todo[done]
+            if done.exception():  # keep saving the others, complain at the end
+                failed.append(f"{jobs[i][1]}: {done.exception()!r}")
+                continue
             parts[i] = done.result()
             if out:
                 with open(f"{out}.partial", "a") as f:
                     f.write(json.dumps([i, str(jobs[i]), parts[i]]) + "\n")
+    if failed:
+        raise RuntimeError(f"{len(failed)} chunks crashed, the rest is saved: {failed}")
     k = len(parts) // len(arms)
     res = {a: sum(parts[i * k : (i + 1) * k], []) for i, a in enumerate(arms)}
     keep = [i for i in range(n) if all(v[i] for v in res.values())]

@@ -85,6 +85,8 @@ class Clear:
 
     def room(self, e, grips, others):
         """Lowest cost over the grips with these neighbours around; above FREE: none fits."""
+        if not grips:  # the outline is too wide for the gripper even alone
+            return 99.0
         near = np.vstack(others) - e["xy"] if others else np.zeros((0, 2))
         if not len(near):
             return grips[0][0]
