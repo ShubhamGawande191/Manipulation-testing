@@ -24,6 +24,7 @@ MOVED = 0.008  # m: more than the camera's own jitter, less than the room beside
 NEAR = 0.015  # m from the goal counts as there
 WIDE = -GAP * GRIP_OPEN  # mm
 PAD = 18.0  # mm, length of the finger pads that should lie against the thing
+LOW = 14.0  # mm, a grip height up to which the fingers may go down to the table instead
 PALM = 30.0  # mm of a tall thing that fit between fingertip and palm
 
 
@@ -43,11 +44,13 @@ def grip_height(height):
 
 class Chain:
     """``watch``: break a skill off when things change. ``again``: look and choose again after every
-    skill; without it this is an ordinary script that looks once."""
+    skill; without it this is an ordinary script that looks once. ``low``: small things are closed
+    on just above the table (`Session.close_low`), twin only."""
 
-    def __init__(self, s, eyes, watch=True, again=True, limit=60.0):
+    def __init__(self, s, eyes, watch=True, again=True, limit=60.0, low=False):
         self.s, self.eyes, self.watch, self.again, self.limit = s, eyes, watch, again, limit
         self.guard, self.log, tick = None, [], s._tick
+        self.low = low
         self.failed = 0  # grips that did not work since the last one that did
         self.short = np.zeros(2)  # m, by how much the last placing missed: added to the next aim
         self.tall = None  # height when it was first seen
@@ -147,7 +150,10 @@ class Chain:
         if r != "arrived":
             self.failed += 1
             return f"down: {r}"
-        self.s.command({"do": "grip", "close": True})
+        near = self.low and low <= LOW
+        self.s.command({"do": "grip", "close": True, **({"low": True} if near else {})})
+        if near:
+            low = self.s.state()["tip_mm"][2]
         self.held = (at - at0, np.arctan2(at[1], at[0] - PAN_X), low)
         self.s.command({"do": "move", "by": [0, 0, 60 if low < 100 else 40]})
         if self.holding():

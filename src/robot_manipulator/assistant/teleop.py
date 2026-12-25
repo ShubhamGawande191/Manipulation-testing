@@ -14,7 +14,8 @@ the terminal and which keeps all its checks; nothing here opens a port or turns 
          or "by": [dx, dy, dz]; optional "turn" (jaw closing direction, deg), "pitch" (deg,
          90 = down), "speed" (mm/s)
          Without "turn" the wrist joint keeps still, so the jaws swing round with the base.
-    {"do": "grip", "width": 40}                     or "close": true
+    {"do": "grip", "width": 40}                     or "close": true; twin only: with "low": true
+         the fingers first go down to just above the table, for small things
     {"do": "done"}                                  ends the episode; the twin has a judge, on the
          real arm the operator says {"do": "done", "ok": true or false}
     {"do": "stop"}                                  works during a move; holds torque where it is
@@ -37,6 +38,7 @@ import cv2
 import mujoco
 import numpy as np
 
+from robot_manipulator.assistant.fingers import Fingers
 from robot_manipulator.profile import REPO
 from robot_manipulator.rig.arm import GRIP_CLOSED, GRIP_OPEN, HZ, OBS_PAN, WRIST_UP, RigArm
 from robot_manipulator.rig.scripted import PITCHES, jaw_angle, roll_for
@@ -45,6 +47,9 @@ from robot_manipulator.sim.envs.reach import HOME_ARM
 from robot_manipulator.vision.workspace import WorkspaceCamera
 
 LAG_STOP = 0.012  # m the fingertip may fall further behind the command before a move stops
+HOVER = 0.002  # m between fingers and table while the jaws close on a small thing
+SINK = 0.01  # m/s towards that height
+SWING = 0.8  # rad of jaw closing looked ahead
 DELAY = 0.2  # s a servo may trail its command in free motion
 SPEED = (5.0, 150.0)  # mm/s
 X, Y, Z = (0.12, 0.36), (-0.20, 0.20), (0.002, 0.20)  # m, allowed fingertip box, z above the table
@@ -248,6 +253,7 @@ class Session:
         self.scene, self.arm, self.cam, self.on_frame = scene, scene.arm, scene.cam, on_frame
         self.pitch = float(self.arm.ik.task(self.arm.cmd)[3])  # rad, pi/2 = straight down
         self.done, self.ticks, self.stopped = False, 0, False
+        self.fingers = Fingers(self.arm.fk)
         # RigArm takes the measured pose as its first command, and the arm then sags a little under
         # its weight. Let that happen first, or the first move reads it as resistance.
         for _ in range(25):
@@ -397,6 +403,38 @@ class Session:
             self._tick(q)
         return "closed" if width is None else "opened"
 
+    def close_low(self) -> str:
+        """Close with the fingers `HOVER` above the table, by the encoders, whatever the hand was
+        told before. Motors that stick stop millimetres short, and jaws that high meet the upper
+        half of a small thing and squeeze it out. Never commands more than `LAG_STOP` below the
+        hand, and does not feel for the table: a stiff arm presses hard within a millimetre."""
+        arm, last, point = self.arm, self.arm.cmd.copy(), self.arm.tip(self.arm.cmd)
+        pitch, roll, there, shut = float(last[1:4].sum()), float(last[4]), 0, 0
+        for k in range(600):
+            tip, now = arm.tip()[2], arm.q[5]
+            # the fingers swing on an arc: keep clear for where they are and where they come next
+            swing = [now] if shut > 40 else np.linspace(now, min(now + SWING, GRIP_CLOSED), 4)
+            drop = max(self.fingers.drop(np.r_[arm.q[:5], g]) for g in swing)
+            high = tip - TABLE_Z - HOVER - drop
+            if high > 0.0005 and point[2] > tip - LAG_STOP:
+                point[2] -= SINK / HZ
+            elif high < -0.001:
+                point[2] += SINK / HZ
+            there += abs(high) < 0.001
+            if not shut and (there > 5 or k > 250 or (k > 40 and point[2] <= tip - LAG_STOP)):
+                shut = 1
+                point[2] = max(point[2], tip - 0.002)  # let go of the strain, friction holds
+            if shut:
+                shut += 1
+                point[2] = max(point[2], tip - LAG_STOP / 2)
+            q = arm.ik.solve(point, pitch, roll, seed=last, margin=0.0)
+            if q is not None and np.abs(q[:5] - last[:5]).max() < 0.05:
+                last = q.copy()
+            self._tick(np.r_[last[:5], GRIP_CLOSED if shut else arm.cmd[5]])
+            if shut > 90:
+                break
+        return "closed"
+
     # ------------------------------------------------------------ commands
     def command(self, c: dict) -> dict:
         do = c.get("do")
@@ -406,7 +444,7 @@ class Session:
             "aside": set(),
             "where": {"px", "height"},
             "move": {"x", "y", "z", "by", "turn", "pitch", "speed"},
-            "grip": {"width", "close"},
+            "grip": {"width", "close", "low"},
             "done": {"ok"},
         }
         if do not in allowed:
@@ -447,6 +485,12 @@ class Session:
         if do == "grip":
             if ("width" in c) == bool(c.get("close")):
                 raise ValueError("Use either width in mm or close: true.")
+            if c.get("low"):
+                if not c.get("close"):
+                    raise ValueError("low goes with close: true.")
+                if not isinstance(self.scene, SimScene):
+                    raise ValueError("low is for the twin only until the real table is measured.")
+                return self.state(result=self.close_low())
             result = self.grip(None if c.get("close") else _number(c["width"], 0, GAP * -GRIP_OPEN))
             return self.state(result=result)
         if "ok" in c and (isinstance(self.scene, SimScene) or not isinstance(c["ok"], bool)):

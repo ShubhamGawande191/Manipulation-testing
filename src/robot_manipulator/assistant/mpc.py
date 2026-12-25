@@ -22,7 +22,6 @@ from collections import deque
 import numpy as np
 import osqp
 import scipy.sparse as sp
-from scipy.spatial import ConvexHull
 
 from robot_manipulator.assistant.teleop import DELAY, GAP, HZ, LAG_STOP, SWING_Z, Session
 from robot_manipulator.rig.arm import GRIP_CLOSED, GRIP_OPEN
@@ -45,28 +44,6 @@ RISE = 0.04  # m/s the hand may rise or sink while the jaws move
 LEAD = 0.10  # s the motors trail the command: a moving target is aimed at this much ahead
 DEG2 = np.degrees(1.0) ** 2
 W_SLACK = 2000.0  # per mm of table or post
-
-
-class Fingers:
-    """How far the lowest point of the fingers hangs below the fingertip point (m). The jaws swing
-    on an arc, so half open they reach lower than closed, and a tilted hand lowers one of them."""
-
-    def __init__(self, fk):
-        self.fk, self.ends = fk, []
-        for side in ("left", "right"):
-            body = fk.m.body(f"pinc_{side}_finger").id
-            for g in np.flatnonzero((fk.m.geom_bodyid == body) & (fk.m.geom_contype > 0)):
-                k = fk.m.geom_dataid[g]
-                at = fk.m.mesh_vertadr[k]
-                points = fk.m.mesh_vert[at : at + fk.m.mesh_vertnum[k]]
-                self.ends.append((g, points[ConvexHull(points).vertices]))
-        assert self.ends, "no finger shapes in the model"
-
-    def drop(self, q):
-        tip = self.fk.tip(q)[2]  # also puts the model in this pose
-        d = self.fk.d
-        low = min((d.geom_xpos[g][2] + v @ d.geom_xmat[g][6:9]).min() for g, v in self.ends)
-        return max(0.0, tip - low)
 
 
 class Planner:
@@ -199,7 +176,6 @@ class MpcSession(Session):
         super().__init__(scene, on_frame)
         a = self.arm
         self.planner = Planner(a.fk, a.lo, a.hi, a.step_max * HZ)
-        self.fingers = Fingers(a.fk)
         self.want = None  # m, the height last asked for, before the fingers' drop was added
 
     def _here(self):
@@ -232,6 +208,13 @@ class MpcSession(Session):
             if still >= 40:
                 break
         return "closed" if width is None else "opened"
+
+    def close_low(self) -> str:
+        said = super().close_low()
+        # the hand stands above its command: plan the lift from where it is
+        self.offset = np.array([0, 0, self.arm.tip()[2] - self.arm.tip(self.arm.cmd)[2]])
+        self.want = None
+        return said
 
     # ------------------------------------------------------------ route
     def _clear(self, path, keeps) -> bool:

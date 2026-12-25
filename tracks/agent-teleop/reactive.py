@@ -22,7 +22,12 @@ from robot_manipulator.sim.envs.cube_place import AREA_X, AREA_Y, TABLE_Z
 from robot_manipulator.sim.objects import HELD_OUT, TRAIN, WIDER, corners, thing
 
 EVENTS = ("none", "approach", "descend", "snatch", "goal")
-DRIVERS = {"once": (False, False), "again": (False, True), "watch": (True, True)}
+DRIVERS = {  # watch, look again, close just above the table
+    "once": (False, False, False),
+    "again": (False, True, False),
+    "watch": (True, True, False),
+    "low": (True, True, True),
+}
 EVERY, LATE = 5, 5  # ticks between pictures, and until one is understood
 AWAY = 0.8  # s the thing is in the person's hand
 
@@ -186,8 +191,8 @@ def episode(job):
     s.command({"do": "aside"})
     person.put(person.first)
     s.ticks = 0
-    watch, again = DRIVERS[driver]
-    chain = Chain(s, eyes, watch, again)
+    watch, again, low = DRIVERS[driver]
+    chain = Chain(s, eyes, watch, again, low=low)
     row = dict(seed=seed, thing=scene.env.thing.name, event=event, driver=driver, mover=mover)
     try:
         said = chain.run()
@@ -202,9 +207,9 @@ def main():
     p.add_argument("--start", type=int, required=True)
     p.add_argument("--n", type=int, default=10)
     p.add_argument("--event", nargs="+", default=EVENTS)
-    p.add_argument("--driver", nargs="+", default=list(DRIVERS))
+    p.add_argument("--driver", nargs="+", default=["once", "again", "watch"])
     p.add_argument("--mover", default="script", choices=["script", "mpc"])
-    p.add_argument("--objects", default="all", choices=["all", "small", "wider", "scan"])
+    p.add_argument("--objects", default="all", choices=["all", "small", "wider", "scan", "stones"])
     p.add_argument("--twin", default="train")
     p.add_argument("--torque", type=float, help="gripper torque limit, share of stall torque; "
                    "not given: 0.3 to 1, drawn per scene, as in training")  # fmt: skip
@@ -212,7 +217,8 @@ def main():
     p.add_argument("--out")
     a = p.parse_args()
     small = TRAIN + HELD_OUT
-    families = dict(all=small + WIDER, small=small, wider=WIDER, scan=("scan",))[a.objects]
+    families = dict(all=small + WIDER, small=small, wider=WIDER, scan=("scan",),
+                    stones=("gem", "pebble"))[a.objects]  # fmt: skip
     jobs = [
         (s, families, e, d, a.mover, a.twin, a.torque)
         for s in range(a.start, a.start + a.n)
