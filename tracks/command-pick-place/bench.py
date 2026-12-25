@@ -17,6 +17,7 @@ from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
 
+import clear
 import cv2
 import mujoco
 import numpy as np
@@ -196,6 +197,22 @@ def random_shapes(seed: int, n: int = 16) -> dict:
     return out
 
 
+@lru_cache
+def simple_shapes(seed: int, n: int = 16) -> dict:
+    """n random boxes and cans, like most things on a desk: 16-40 mm across, 12-40 mm high."""
+    rng, out = np.random.default_rng([seed, 78]), {}
+    while len(out) < n:
+        h, half = rng.uniform(0.006, 0.02), rng.uniform(0.008, 0.02)
+        if rng.random() < 0.65:
+            parts = [_part(G.mjGEOM_BOX, rng.uniform(half, 0.03), half, h)]
+        else:
+            parts = [_part(CAN, half, h)]
+        mass = rng.uniform(0.015, 0.05)
+        if stands_still(parts, mass):
+            out[f"s{seed}_{len(out)}"] = (parts, mass)
+    return out
+
+
 def make_model(objects: dict, timestep: float) -> mujoco.MjModel:
     spec = mujoco.MjSpec.from_file(str(ASSET_DIR / "scene_bench.xml"))
     for g in spec.geoms:
@@ -228,6 +245,11 @@ class Cfg:
     objects: str = "seen"  # seen | held_out | fresh | fresh2 | dev | one object's name
     clutter: int = 0  # neighbours, placed close around the target
     gap: tuple = (0.004, 0.03)  # m, free space between the target's and a neighbour's circles
+    packed: bool = False  # neighbours flush against the target's sides (convex shapes only)
+    limit: float | None = (
+        None  # N on a neighbour at which the arm stops and backs off (ideal guard)
+    )
+    clear: str = ""  # touching neighbours: none | random | push | aside (see clear.py)
     blocks: str = (
         "both"  # what neighbours do: both | view (photo) | touch (contact) | none (same layout)
     )
@@ -245,6 +267,7 @@ class Cfg:
     yaw: bool = True  # random object yaw
     timestep: float = 0.001
     solref: float = 0.002  # s, finger contact time constant (the shared model has 0.01)
+    obj_solref: float = 0.01  # s, the same for the objects among themselves and on the table
     squeeze: float = 0.25  # rad commanded past the stalled jaw; None closes with full force
     friction: tuple = (0.5, 1.0)  # finger on object, assumed: measure it on the real fingers
     grasp: str = "script"  # script | oracle: best of TRIES | retry: script's grasp, TRIES jitters
@@ -258,7 +281,34 @@ class Abort(Exception):
     pass
 
 
+class QuickIK(AnalyticIK):
+    """Same answers, less work: skip the polish of poses > 2 rad outside the joint limits, and
+    remember recent solutions. Planning was 60 % of an episode's time."""
+
+    def __init__(self):
+        super().__init__()
+        self.poses = lru_cache(20000)(self._poses)
+
+    def _poses(self, p, phi, roll):
+        at, near = np.array(p), []
+        for q in self.branches(at, phi, roll):
+            if self.within_limits(q, -2.0):  # closer ones can jump back into the limits
+                near.append(self.polish(q, np.r_[at, phi]))
+        return near
+
+    def solve(self, p, phi, roll=0.0, seed=None, margin=0.0, polish=True):
+        if not polish:
+            return super().solve(p, phi, roll, seed, margin, polish)
+        sols = self.poses(tuple(np.asarray(p, float).tolist()), float(phi), float(roll))
+        sols = [q.copy() for q in sols if self.within_limits(q, margin)]
+        if seed is not None:
+            sols.sort(key=lambda q: float(np.abs(q[:5] - seed[:5]).max()))
+        return sols[0] if sols else None
+
+
 class Bench:
+    Abort = Abort
+
     def __init__(self, cfg: Cfg, seed: int | None = None):
         """With ``seed``, the model holds only the objects that seed uses (faster)."""
         self.cfg, self.eyes = cfg, None
@@ -270,8 +320,9 @@ class Bench:
             "fresh2": FRESH2,
             "dev": {**SEEN, **HELD_OUT, **FRESH},
         }.get(cfg.objects) or {cfg.objects: pool.get(cfg.objects)}
-        if cfg.objects.startswith("random"):  # random:<seed>
-            self.objects = random_shapes(int(cfg.objects.split(":")[1]))
+        if ":" in cfg.objects:  # random:<seed> or simple:<seed>
+            kind, k = cfg.objects.split(":")
+            self.objects = dict(random=random_shapes, simple=simple_shapes)[kind](int(k))
         self.names = list(self.objects)
         if seed is not None:
             use = self.draw(np.random.default_rng([seed, 0]))
@@ -281,7 +332,7 @@ class Bench:
         dr = DRConfig(enabled=cfg.dr, joint_bias=0.01, link_mass=(1.0, 1.0))
         self.be = SimBackend(model=self.m, dr=dr)
         self.d = self.be.data
-        self.ik = AnalyticIK()
+        self.ik = QuickIK()
         self.fk = self.ik.fk
         lo, hi = joint_ranges(self.fk.m, JOINTS)
         self.lo, self.hi = lo + 0.05, hi - 0.05
@@ -290,11 +341,15 @@ class Bench:
             n: [g for g in range(self.m.ngeom) if self.m.geom_bodyid[g] == b]
             for n, b in self.bid.items()
         }
+        self.owner = {g: n for n, gs in self.geoms.items() for g in gs}
+        self.guard, self.press, self.hardest = True, [], 0.0
         self.renderer = None
         # the finger geoms have contact priority: their solref and friction decide every grasp
         fb = [self.m.body(n).id for n in ("pinc_left_finger", "pinc_right_finger")]
         self.fgeoms = [g for g in range(self.m.ngeom) if self.m.geom_bodyid[g] in fb]
         self.m.geom_solref[self.fgeoms, 0] = cfg.solref
+        for g in self.geoms.values():
+            self.m.geom_solref[g, 0] = cfg.obj_solref
         if cfg.solref < 0.01:
             self.m.geom_solimp[self.fgeoms, :3] = [0.95, 0.99, 0.0005]
 
@@ -376,11 +431,19 @@ class Bench:
         """Put the target, its neighbours and the destination down; False if they do not fit."""
         c, m = self.cfg, self.m
         spots, radii = [], []
-        for n in active:
+        if c.packed:
+            flat = [clear.hull((self.points(n) - self.pos(n))[:, :2]) for n in active]
+            pack = clear.pack(flat, layout, REACH)
+            if pack is None:
+                return False
+        for k, n in enumerate(active):
             adr = m.joint(n).qposadr[0]
             p = self.points(n) - self.pos(n)
             r = np.linalg.norm(p[:, :2], axis=1).max()
             for _ in range(2000):
+                if c.packed:
+                    xy = pack[k][0]
+                    break
                 xy = layout.uniform(*REACH)
                 if spots:  # neighbours: in a ring around the target, anywhere on the table
                     a = layout.uniform(-np.pi, np.pi)
@@ -395,7 +458,7 @@ class Bench:
             spots.append(xy)
             radii.append(r)
             yaw = layout.uniform(-np.pi, np.pi)
-            yaw = yaw if c.yaw else 0.0
+            yaw = pack[k][1] if c.packed else yaw if c.yaw else 0.0
             self.d.qpos[adr : adr + 7] = [
                 *xy, TABLE - p[:, 2].min() + 0.001, np.cos(yaw / 2), 0, 0, np.sin(yaw / 2)
             ]  # fmt: skip
@@ -507,8 +570,17 @@ class Bench:
         if c.see != "truth" and c.clutter:
             pts = [self.to_table(m, 0.015) for m in rest]
             est["others"] = np.vstack(pts) + self.cam_err
+            est["each"] = [p + self.cam_err for p in pts if len(p) >= 20]
         est["height"] = height
         return est
+
+    def estimate(self, pts):
+        """What the script needs to know to grip the thing with this outline."""
+        (x, y), (w, h), ang = cv2.minAreaRect((1000 * pts).astype(np.float32))
+        return dict(
+            xy=np.array([x, y]) / 1000, long=max(w, h) / 1000, short=min(w, h) / 1000,
+            angle=np.radians(ang + (90 if w < h else 0)), pts=pts, height=0.024,
+        )  # fmt: skip
 
     # -------------------------------------------------------------- motion
     def tick(self, q):
@@ -521,6 +593,36 @@ class Bench:
             bodies = {self.m.geom_bodyid[k.geom1], self.m.geom_bodyid[k.geom2]}
             if self.bid[self.target] in bodies and {k.geom1, k.geom2} & set(self.fgeoms):
                 self.pen = max(self.pen, -k.dist)
+        if self.cfg.limit and self.guard:
+            self.press = [*self.press[-1:], self.push_force()]
+            self.hardest = max(self.hardest, min(self.press))
+            if len(self.press) == 2 and min(self.press) > self.cfg.limit:  # 40 ms, not a tap
+                self.press = []
+                raise Abort("pressed")
+
+    def push_force(self):
+        """Largest force (N) of the gripper on any one neighbour, from the simulator."""
+        by, f = {}, np.zeros(6)
+        for i in range(self.d.ncon):
+            k = self.d.contact[i]
+            for g, h in ((k.geom1, k.geom2), (k.geom2, k.geom1)):
+                n = self.owner.get(g)
+                if n is not None and n != self.target and h in self.fgeoms:
+                    mujoco.mj_contactForce(self.m, self.d, i, f)
+                    sign = 1 if g == k.geom2 else -1
+                    by[n] = by.get(n, 0) + sign * (k.frame.reshape(3, 3).T @ f[:3])
+        return max((float(np.linalg.norm(v)) for v in by.values()), default=0.0)
+
+    def back_off(self):
+        """After a stop: straight up as far as it goes, without the guard."""
+        self.guard = False
+        try:
+            self.line(self.fk.tip(self.cmd) + [0, 0, 0.05], *self.att)
+        except Abort as e:
+            if str(e) == "unstable":
+                raise
+        finally:
+            self.guard = True
 
     def close(self):
         """Close until the measured jaw stalls, then hold with a bounded squeeze."""
@@ -794,7 +896,13 @@ class Bench:
             row["loc_mm"] = round(1000 * float(np.linalg.norm(e["xy"] - [tx / 1000, ty / 1000])), 1)
             row["height_mm"] = round(1000 * float(e["height"] - true[:, 2].max() + TABLE), 1)
             e["xy"], e["angle"] = e["xy"] + self.jitter[:2], e["angle"] + self.jitter[2]
-            if self.cfg.looks > 1:
+            if self.cfg.clear:
+                err = clear.Clear(self, seed).work(e, row)
+                p = self.points(self.target)
+                there = np.linalg.norm(self.pos(self.target)[:2] - self.goal) < 0.02
+                if err is not None and not (there and p[:, 2].min() < TABLE + 0.01):
+                    raise err
+            elif self.cfg.looks > 1:
                 self.keep_trying(e, row)
             else:
                 self.transfer(e)
@@ -810,6 +918,9 @@ class Bench:
         )
         moved = [np.linalg.norm(self.pos(n)[:2] - p[:2]) for n, p in self.others0.items()]
         row["bumped"] = int(sum(x > 0.01 for x in moved))
+        off = [self.pos(n)[2] < TABLE - 0.02 for n in self.others0]
+        row["hardest_n"] = self.hardest
+        row["off_table"] = int(sum(off)) if self.cfg.blocks != "none" else 0
         row["pen_mm"] = round(1000 * float(self.pen), 1)
         row["others_mm"] = round(1000 * float(max(moved, default=0)), 1)
         if row["end"] == "placed" and (row["place_mm"] > 20 or x[:, 2].min() > TABLE + 0.01):
@@ -959,6 +1070,19 @@ PIXELS = {
     "empty-table difference": replace(AROUND, eyes="diff"),
     "SAM": replace(AROUND, eyes="sam"),
 }
+# squeezed clusters need stiffer objects and half the step: with the usual physics 5 of 24 runs
+# blew up and in 6 of 24 one object sank > 5 mm into another; with this, none of 24 did either
+FIRM = dict(timestep=0.0005, solref=0.004, obj_solref=0.004)
+TOUCH = replace(AROUND, objects="simple:1", packed=True, clear="none", limit=15.0, **FIRM)
+TOUCHING = {
+    "neighbours removed": replace(TOUCH, blocks="none"),
+    "grip only": TOUCH,
+    "random push": replace(TOUCH, clear="random"),
+    "scripted push": replace(TOUCH, clear="push"),
+    "set aside": replace(TOUCH, clear="aside"),
+    "grip only, 5 N": replace(TOUCH, limit=5.0),
+    "set aside, 5 N": replace(TOUCH, clear="aside", limit=5.0),
+}
 # how large must the camera error get before location is the weak stage? (exploratory)
 BLUR = {f"{1000 * e:g} mm per axis": replace(EYES, noise=e) for e in (0.008, 0.012, 0.016)}
 
@@ -1026,7 +1150,18 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument(
         "what",
-        choices=("why", "check", "contact", "step", "ladder", "blur", "twice", "clutter", "pixels"),
+        choices=(
+            "why",
+            "check",
+            "contact",
+            "step",
+            "ladder",
+            "blur",
+            "twice",
+            "clutter",
+            "pixels",
+            "touching",
+        ),
     )
     ap.add_argument("--n", type=int, default=100)
     ap.add_argument("--seed", type=int, required=True)
@@ -1044,6 +1179,7 @@ if __name__ == "__main__":
         twice=TWICE,
         clutter=CLUTTER,
         pixels=PIXELS,
+        touching=TOUCHING,
     )[a.what]
     if a.objects:
         arms = {k: replace(c, objects=a.objects) for k, c in arms.items()}

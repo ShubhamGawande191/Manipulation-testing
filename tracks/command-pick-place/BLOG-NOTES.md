@@ -560,3 +560,48 @@ n = 200 paired, `random:4`, seeds 65000-65199, simulation only. Validity: contro
 - Predictions: loss under 5 points was wrong (9.5); difference 8-10 behind was too kind (13.5). Development on 40 seen scenes said "no loss".
 - My guess that tall objects cause the near misses is not supported: median location error 5.8 mm below 25 mm height, 5.2 mm above.
 - Blow-ups are 11-16 of 200 in every arm. They now cost more than any perception stage and are a fault of the simulation, not of the method.
+
+## Touching neighbours: the plan, written before the test run
+
+**Question.** Four boxes or cans stand flush (about 1 mm) against the target's sides, so no finger
+fits. Does the arm have to make room first, and is a fixed rule enough to do it?
+
+**What others found.** VPG (1803.09956): learned pushing + grasping clears 83 % of 11 hand-made packed
+scenes, grasping alone 41 %. GAPG (2603.21195): 100 % in 30 tries per scene type in simulation, 95 to
+100 % on a real arm with five tries per scene. Neither compares with a *scripted* push, neither gives an
+interval, and VPG notes that its own baseline pushes objects off the table. So the gap we can fill is
+the missing baseline: how far does a rule get?
+
+**What went wrong while building it (development shapes `simple:1`, 14 scenes).**
+
+1. Gripping straight into the cluster "worked" in 12 of 14. The tapered fingertips do slip between light
+   objects, but in 3 of 9 traced scenes the arm also leaned on a neighbour with 36 to 61 N. The motors
+   allow about 17 N at mid reach. Simulated success, not real success.
+2. The same pressing caused the simulator blow-ups: an object pinched at its edge shoots out like a
+   tiddlywink. Half the time step and stiffer objects helped; stopping the arm at 15 N helped more.
+3. I nearly lowered the motor stiffness to the measured 18 N m/rad. The runbook already says why that
+   is wrong: it is gear play, and an arm that soft cannot follow its own motion.
+4. My first scripted push scored 3 of 14, no better than gripping straight away. Three faults of mine,
+   not of pushing: it used the flared side of the gripper, which presses the object into the table and
+   locks; it refused any push that touches a third object; and it only pushed at the centre, where a
+   52 mm gripper always hits the target too. Off-centre pushes with the flat side: 9 of 14.
+
+**Rules.** At most 6 actions, a new outline after each. The arm stops at 15 N on a neighbour (an ideal
+guard; the real arm would have to infer it). *Grip only*; *random push* (any allowed push, for luck);
+*scripted push* (the one that should free the target most if only the pushed object moves); *set
+aside* (pick up a neighbour and put it on free table). Success = target within 2 cm of the
+goal and no neighbour lost (off the table or > 30 cm away). The old "nobody moves > 10 mm" cannot apply.
+
+**Test.** New shapes `simple:2`, seeds 66000 to 66099, n = 100, same scenes for all arms.
+
+- *Valid scene:* neighbours removed >= 90 %, grip only <= 50 %. Otherwise nothing below counts.
+- *Making room helps:* scripted push and set aside each >= 20 points over grip only, interval above 0.
+- *The choice of push matters:* scripted >= 15 points over random push, interval above 0.
+- *Room for learning:* neighbours removed minus the best rule >= 15 points, interval above 5. That only
+  opens the next question (is the ceiling reachable at all?), it does not justify training yet.
+- *Guard:* with 5 N instead of 15 N the order grip only < set aside must hold.
+
+**Strongest other explanation.** More actions and more looks, not better ones. Random push has the
+same budget and should then do as well. Second: the ideal guard decides everything (5 N arms).
+
+**My predictions.** Removed 97, grip only 25, random push 15, scripted push 60, set aside 78 %.
