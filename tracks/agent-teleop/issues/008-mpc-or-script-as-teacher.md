@@ -1,6 +1,6 @@
 ---
 id: agent-teleop/008
-status: open
+status: twin answered, arm open
 opened: 2026-12-25
 ---
 # Which demonstrations teach a small policy better, the MPC's or the script's, and which transfers?
@@ -57,3 +57,30 @@ Tuning only on seeds 48800-48999.
 ## Also measured on the way: how wrong may the arm's height be? (pilot, cube, 6 scenes per step, seeds 48760-48765)
 Elbow off by up to 1 deg (2 mm at the fingertip): 6/6, no contact with the table. -2 deg (4.5 mm too low): 6/6, up to 20 N on the table. -3 to -4 deg:
 9/12, up to 42 N. +2 deg: 5/6, +3: 2/6, +4 (9 mm too high): 0/6. So the table check should bring the height error under about 3 mm before a real pick.
+
+## Result (seeds 77000-77199, run 2026-12-25)
+Success of the policies, 3 per teacher, on the same scenes. "Shifted": more friction, slower motors, camera error.
+
+| skill, objects, twin | taught by script | taught by MPC |
+|---|---|---|
+| pick, known kinds | 67 % | 69 % |
+| pick, new kinds | 53 % | 42 % |
+| pick, known kinds, shifted | 27 % | 14 % |
+| pick, new kinds, shifted | 25 % | 16 % |
+| place, known kinds | 100 % | 97 % |
+| place, new kinds | 93 % | 89 % |
+| place, known kinds, shifted | 94 % | 77 % |
+| place, new kinds, shifted | 80 % | 64 % |
+
+**Gate 1: the script teaches better, for both skills.** MPC minus script: pick -7.8 points [-11.4, -4.2] (1200 runs per teacher, 200 scenes), place
+-6.8 [-9.3, -4.4] (666 runs, 171 scenes). The hypothesis (smoother data teach better) was wrong here.
+Pressing over 20 N: pick 36 % MPC-taught against 3 %, place 6 % against 1 %.
+**Gate 2 (transfer): open.** Nothing here ran on the arm.
+
+The teachers themselves on the same scenes, picked of 200: training twin script 178, MPC 184; shifted script 60, MPC 117. So the MPC is the better
+*controller* under wrong conditions and the worse *teacher*. Likely reason, not tested: what makes it robust is the feedback it computes at every step (measured sag,
+taken out of the next goal), which is a hidden state the policy does not see.
+
+Limits: 3 training runs per teacher, and the interval covers scenes, not training runs. Place scenes start with the script's pick, so few exist in the
+shifted twin (51), and only those the script could pick. The MPC used here pressed on the table (issue 011); a better one may teach better.
+On the way one MPC pick (77098) never ended; fixed in `2f7babc` before the rest ran. It concerned only a teacher's run; the other 199 were unchanged.
