@@ -634,3 +634,32 @@ n = 100 paired, `simple:2`, seeds 66000-66099, simulation only, exact outlines. 
 - Predictions: removed 97 (98), set aside 78 (77), push 60 (67) close; grip only 25 (42) and random 15 (29) too low.
 - Not shown: real friction, real force sensing, camera outlines of touching objects (the last study lost 10 points without any contact), tall or
   heavy neighbours.
+
+## One script that can push and lift: the plan, written before the test run
+
+**Why.** One of the two rules worked in 89 of 100 scenes, the better one alone in 77. Is that a decision worth making, or just two tries?
+
+**What the failures said.** Set aside: 15 of 23 failures gripped three or more times into the same spot after deciding there was room. Push:
+18 of 33 never got to a grip. So a combined script can win in two ways, by *switching* tools or by *clearing again after a missed grip*.
+They are separate arms, or a win would not tell which.
+
+**Arms.** Neighbours removed; set aside (as before); set aside + clear again; coin flip between push and lift + clear again; switch + clear again.
+The switch: lift if one lift should free the target or helps at least as much as the best push, else push; after a stopped action
+the other kind goes first. Still 6 actions, 15 N stop, exact outlines.
+
+**Test.** New shapes `simple:3`, seeds 67000 to 67199, n = 200, same scenes for all arms.
+
+- *Valid:* neighbours removed >= 90 %.
+- *Main question, switch is worth keeping:* >= 8 points over set aside, interval above 0. If not, set aside stays (it is simpler).
+- *Persistence:* set aside + clear again over set aside, interval above 0.
+- *The decision matters:* switch over coin flip, interval above 0. If not, having two tools helps and choosing between them does not,
+  so there is no decision for a policy to learn here.
+- *Room for learning:* neighbours removed minus the best script >= 15 points, interval above 5. Below that: no training on this scene.
+
+**Strongest other explanation.** Any second kind of action breaks a deadlock, however it is chosen. The coin flip tests that.
+
+**My predictions.** Removed 98, set aside 75, + clear again 80, coin flip 84, switch 86 %. So I expect the choice not to be shown to matter.
+
+**Slip on the way.** I named the new option `again`, which the settings class already had for something else. Python accepts that silently. The
+"unchanged" arm changed, and two old failures became successes. Only the replay of old scenes showed it. Development results so far (`simple:2`,
+scenes picked because set aside had failed there) say nothing about the rate.

@@ -249,7 +249,10 @@ class Cfg:
     limit: float | None = (
         None  # N on a neighbour at which the arm stops and backs off (ideal guard)
     )
-    clear: str = ""  # touching neighbours: none | random | push | aside (see clear.py)
+    clear: str = ""  # touching neighbours: none | random | push | aside | coin | switch (clear.py)
+    persist: bool = (
+        False  # after a missed grip, clear another close neighbour before gripping again
+    )
     blocks: str = (
         "both"  # what neighbours do: both | view (photo) | touch (contact) | none (same layout)
     )
@@ -1083,6 +1086,13 @@ TOUCHING = {
     "grip only, 5 N": replace(TOUCH, limit=5.0),
     "set aside, 5 N": replace(TOUCH, clear="aside", limit=5.0),
 }
+BOTH = {
+    "neighbours removed": TOUCHING["neighbours removed"],
+    "set aside": TOUCHING["set aside"],
+    "set aside, clear again": replace(TOUCH, clear="aside", persist=True),
+    "coin flip, clear again": replace(TOUCH, clear="coin", persist=True),
+    "switch, clear again": replace(TOUCH, clear="switch", persist=True),
+}
 # how large must the camera error get before location is the weak stage? (exploratory)
 BLUR = {f"{1000 * e:g} mm per axis": replace(EYES, noise=e) for e in (0.008, 0.012, 0.016)}
 
@@ -1161,6 +1171,7 @@ if __name__ == "__main__":
             "clutter",
             "pixels",
             "touching",
+            "both",
         ),
     )
     ap.add_argument("--n", type=int, default=100)
@@ -1180,6 +1191,7 @@ if __name__ == "__main__":
         clutter=CLUTTER,
         pixels=PIXELS,
         touching=TOUCHING,
+        both=BOTH,
     )[a.what]
     if a.objects:
         arms = {k: replace(c, objects=a.objects) for k, c in arms.items()}

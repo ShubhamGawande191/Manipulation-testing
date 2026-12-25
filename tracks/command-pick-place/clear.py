@@ -74,6 +74,7 @@ class Clear:
     def __init__(self, bench, seed):
         self.b, self.rng = bench, np.random.default_rng([seed, 6])
         self.last, self.useless = None, set()  # what was just tried, what changed nothing
+        self.stopped = None  # the kind of action that was just stopped: push | lift
 
     def grips(self, e):
         """Flat grips of the target as if alone: (cost, angle, offset, middle, width)."""
@@ -137,14 +138,18 @@ class Clear:
         b.line(pl[2] + move, pl[0], pl[1])
         b.line(pl[2] + move + up, *pl[4])
 
-    def scripted_push(self, e, now):
-        """The push after which the target should be easiest to grip."""
+    def push_options(self, e):
+        """[(predicted cost of the best grip afterwards, key, what to push)], best first."""
         grips, best = self.grips(e), []
         for i, a, start, end, moved in self.pushes(e):
             others = [moved if j == i else p for j, p in enumerate(e["each"])]
             if (i, a) not in self.useless:
-                best.append((self.room(e, grips, others), (i, a), a, start, end))
-        for score, key, *what in sorted(best, key=lambda x: x[0])[:12]:
+                best.append((self.room(e, grips, others), (i, a), (a, start, end)))
+        return sorted(best, key=lambda x: x[0])[:12]
+
+    def scripted_push(self, e, now):
+        """The push after which the target should be easiest to grip."""
+        for _, key, what in self.push_options(e):
             self.last = key
             try:
                 return self.push(*what) or "push"
@@ -163,18 +168,21 @@ class Clear:
                     raise
         return None
 
-    def set_aside(self, e, now):
-        """Pick up the neighbour whose absence helps most and put it on free table."""
-        b, each, grips, best = self.b, e["each"], self.grips(e), []
+    def lift_options(self, e, now):
+        """[(predicted cost of the best grip afterwards, neighbour, its outline facts)]."""
+        each, grips, best = e["each"], self.grips(e), []
         for i, p in enumerate(each):
             rest = [q for j, q in enumerate(each) if j != i]
-            n = dict(b.estimate(p), others=np.vstack([e["pts"], *rest]))
-            own = b.flat_grips(n)
+            n = dict(self.b.estimate(p), others=np.vstack([e["pts"], *rest]))
+            own = self.b.flat_grips(n)
             if own and own[0][0] < FREE and i not in self.useless:
                 best.append((self.room(e, grips, rest), i, n))
-        for score, i, n in sorted(best, key=lambda x: x[0]):
-            if score > now - 0.5:
-                break
+        return [x for x in sorted(best, key=lambda x: x[0]) if x[0] <= now - 0.5]
+
+    def set_aside(self, e, now):
+        """Pick up the neighbour whose absence helps most and put it on free table."""
+        b, each = self.b, e["each"]
+        for _, i, n in self.lift_options(e, now):
             taken = np.vstack([e["pts"], *[q for j, q in enumerate(each) if j != i]])
             r = np.linalg.norm(each[i] - n["xy"], axis=1).max()
             spot = self.free_spot(taken, n["xy"], r)
@@ -191,6 +199,24 @@ class Clear:
                 b.goal = goal
         return None
 
+    def in_turn(self, first, second, e, now):
+        return first(e, now) or second(e, now)
+
+    def switch(self, e, now):
+        """Lift if one lift should free the target or helps at least as much as the best push,
+        else push. After an action that was stopped, the other kind goes first."""
+        lift, push = self.lift_options(e, now), self.push_options(e)
+        lift_first = bool(lift) and (lift[0][0] < FREE or not push or lift[0][0] <= push[0][0])
+        if self.stopped:
+            lift_first = self.stopped == "push"
+        order = (self.set_aside, self.scripted_push)
+        return self.in_turn(*(order if lift_first else order[::-1]), e, now)
+
+    def coin(self, e, now):
+        """The same two actions, picked by a coin flip."""
+        order = (self.set_aside, self.scripted_push)
+        return self.in_turn(*(order if self.rng.random() < 0.5 else order[::-1]), e, now)
+
     def free_spot(self, taken, near, r):
         x, y = np.meshgrid(np.arange(0.15, 0.31, 0.01), np.arange(-0.15, 0.151, 0.01))
         at = np.c_[x.ravel(), y.ravel()]
@@ -198,10 +224,21 @@ class Clear:
         ok = (gap > 0.035) & (np.linalg.norm(at - self.b.goal, axis=1) > r + 0.05)
         return at[ok][np.linalg.norm(at[ok] - near, axis=1).argmin()] if ok.any() else None
 
+    def close_by(self, e):
+        """Is any neighbour still within a finger's width (3 cm) of the target?"""
+        return any(np.linalg.norm(e["pts"][:, None, :] - q[None, ::3], axis=2).min() < 0.03
+                   for q in (p[:, :2] for p in e["each"]))  # fmt: skip
+
     def work(self, e, row):
         """Up to BUDGET actions, a new photo after each."""
         b, err, grips_tried = self.b, None, 0
-        how = dict(push=self.scripted_push, random=self.random_push, aside=self.set_aside)
+        how = dict(
+            push=self.scripted_push,
+            random=self.random_push,
+            aside=self.set_aside,
+            coin=self.coin,
+            switch=self.switch,
+        )
         row["did"] = []
         for step in range(BUDGET):
             row["used"], done, err, self.last, before = step + 1, None, None, None, e
@@ -210,8 +247,10 @@ class Clear:
                 now = self.room(e, own, e["each"]) if own else 99.0
                 if step == 0:
                     row["blocked"] = bool(now > FREE)
-                if now > FREE and b.cfg.clear in how:
-                    done = how[b.cfg.clear](e, now)
+                missed = b.cfg.persist and grips_tried > 0 and self.close_by(e)
+                if (now > FREE or missed) and b.cfg.clear in how:
+                    done = how[b.cfg.clear](e, 99.0 if missed else now)
+                self.stopped = None
                 if done:
                     grips_tried = 0
                 else:
@@ -224,7 +263,9 @@ class Clear:
                 if str(x) == "pressed":
                     row["stops"] = row.get("stops", 0) + 1
                     b.back_off()
-            row["did"].append(done if done == "grip" else (done or "failed"))
+                if done is None:
+                    self.stopped = "push" if isinstance(self.last, tuple) else "lift"
+            row["did"].append(done or "failed")
             if step + 1 == BUDGET:
                 break
             b.guard = False  # already above everything
