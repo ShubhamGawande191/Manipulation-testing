@@ -55,3 +55,14 @@ object by hand while the arm runs is not allowed yet. That is the user's decisio
 - 23 of the 29 failures of `watch` are gems (stones with sloping faces), 23 of 35 gem runs. Everything else together: 109 of 115. This split was made after
   seeing the data, and gems came up more often (7 of 30 scenes) than their share.
 - Only one scene had a scanned thing, so this says nothing about real household shapes.
+
+## Follow-up: scanned household things only (no gate; seeds 78100-78129, `watch`, same code)
+17 of 30 [39-73 %] without interference, 17 of 30 when the thing is taken out of the jaws. So the 83 % above flatters the chain: it holds for simple shapes.
+Read from the logs of the 13 failures without interference (sorted after seeing them, causes not tested one by one):
+- 3 were placed standing, then fell over; 3 were put down more than 38 mm off and then lay where no grip was in reach.
+- 7 never got to the goal: jaws closed on nothing, or no grip in reach. Mostly ink cartridges and boxes over 90 mm wide and 95 mm high.
+- Small bottles and most toy animals and vehicles worked.
+
+## Follow-up: grip height on the gems (tuning, seeds 48900-48914, same 15 scenes)
+As now (0.42 of the height, 3 to 14 mm) 9 of 15, at 3 mm above the table 13 of 15, at 0.6 of the height 5 of 15. Low looks better, but the intervals overlap
+and it is untried on the other families; the chain is unchanged until it has been tested on new scenes.
