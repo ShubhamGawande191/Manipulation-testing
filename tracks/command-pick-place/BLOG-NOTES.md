@@ -605,3 +605,32 @@ goal and no neighbour lost (off the table or > 30 cm away). The old "nobody move
 same budget and should then do as well. Second: the ideal guard decides everything (5 N arms).
 
 **My predictions.** Removed 97, grip only 25, random push 15, scripted push 60, set aside 78 %.
+
+### Result: a rule makes room well enough that training is not justified yet
+
+n = 100 paired, `simple:2`, seeds 66000-66099, simulation only, exact outlines. Nothing drifts with the arm still (0 of 40).
+
+| rule | success | typical time |
+|---|---|---|
+| neighbours removed | 98 % [93-99] | 22 s |
+| grip only | 42 % [33-52] | 26 s |
+| random push | 29 % [21-39] | 75 s |
+| scripted push | **67 %** [57-75] | 60 s |
+| set aside | **77 %** [68-84] | 62 s |
+| grip only, stop at 5 N | 24 % [17-33] | 25 s |
+| set aside, stop at 5 N | 51 % [41-61] | 55 s |
+
+- **Valid scene: passed** (98 and 42 %), though gripping straight in did twice as well as on the development shapes.
+- **Making room helps: passed.** Push +25 [13, 37], set aside +35 [24, 46] over grip only.
+- **The choice of push matters: passed.** +38 [27, 49] over random pushes with the same budget. More tries and looks alone do
+  not explain it: random pushes are below gripping straight in.
+- **Room above the best rule: passed as written**, 21 points [13, 29]. But that ceiling has no cluster in it. In 89 of 100 scenes at least one
+  of the two rules succeeded (hindsight, and two tries are luckier than one), so at least 12 of the 21 points are reachable by scripts.
+- **Set aside against push: not settled**, +10 [-1, 21], p = 0.12.
+- **Guard: the order holds, the level does not.** Stopping at 5 N instead of 15 N costs set aside 26 points [16, 36]. That is more than the whole gap to
+  the ceiling. The force the real arm can sense and tolerate matters more here than which policy picks the push.
+- Failures of the push rule: 20 of 33 ran out of actions with the target still in the cluster, 11 ended pressing on something. Blow-ups 1 to 6 of 100
+  per clustered arm, counted as failures.
+- Predictions: removed 97 (98), set aside 78 (77), push 60 (67) close; grip only 25 (42) and random 15 (29) too low.
+- Not shown: real friction, real force sensing, camera outlines of touching objects (the last study lost 10 points without any contact), tall or
+  heavy neighbours.

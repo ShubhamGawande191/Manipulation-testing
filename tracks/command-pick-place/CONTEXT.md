@@ -55,3 +55,6 @@ whether learning (IL, then IL + RL) fixes that stage better than a fair scripted
    outlines, 76 % with SAM 2.1 tiny, 62 % with plain subtraction. Losses are spread over stages, none above 9 of 200: no training here.
 8. The user stays in simulation for now (2026-12-24; their objects are simple). Next: a scene where scripts have no answer, so that learning has
    room. Real photos remain untested. Objects that need a strategy: `tracks/agent-teleop`.
+9. Done: `bench.py touching` (`clear.py`: neighbours flush against the target), n = 100. Success 98 % without neighbours, 42 % gripping straight in, 67 %
+   with a scripted push, 77 % setting neighbours aside; one of the two rules works in 89 of 100 scenes. A 5 N instead of 15 N stop costs 26 points.
+   No training yet. Next: one rule that switches between push and set aside (is 89 real or luck?), then the same scenes from pixels.

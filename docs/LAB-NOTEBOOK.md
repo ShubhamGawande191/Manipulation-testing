@@ -87,6 +87,11 @@ the grip, under the 15-point gate for training. Assumes 4 mm camera error; from 
 way down gives +18 points, a new photo after a miss +5.5. Retrying on the jaw encoder alone **lowers** it by 5.5: thin objects
 read as empty jaws and are let go.
 
+**Touching neighbours (track `command-pick-place`, simulation, n = 100 paired):** gripping straight in 42 %, scripted push 67 %, setting
+neighbours aside 77 %, no neighbours 98 %. Random pushes 29 %. Without a force limit the simulated arm pressed 36-61 N on neighbours and "succeeded"
+in 12 of 14; with a 15 N stop 3 of 14. Lessons: log contact force before believing a cluttered-scene success, and push with the flat
+side of the gripper (the flared side locks the object against the table).
+
 **One click and a photo (track `command-pick-place`, simulation, n = 200 paired):** 86 % clean with perfect outlines, 76 % with SAM 2.1 tiny, 62 % by
 subtracting the empty table. Better outlines did not give better picks. A first run was thrown out because the *control* had dropped to 54 %: some
 shapes toppled by themselves and the parked gripper stood in the picture (park at 1.7 rad). Look at the control before the comparison.
