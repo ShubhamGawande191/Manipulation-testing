@@ -87,6 +87,10 @@ the grip, under the 15-point gate for training. Assumes 4 mm camera error; from 
 way down gives +18 points, a new photo after a miss +5.5. Retrying on the jaw encoder alone **lowers** it by 5.5: thin objects
 read as empty jaws and are let go.
 
+**A second click (track `command-pick-place`, simulation, n = 200 paired):** when the script may ask the person to click the target again, success rises from 73 to 80 %
+(0.47 clicks per scene); asking at random moments gives 76 %, at every photo 84 %, perfect outlines 92 %. The win over random is not significant (p = 0.14). After a right
+click SAM's outline is still wrong in 8 % of photos, so naming the object is only part of the problem.
+
 **Touching objects from the camera (track `command-pick-place`, simulation, n = 150 paired):** 77 % from one click and photos against 93 % with perfect
 outlines; 35 % if touching neighbours stay one patch, so outline them one by one (SAM, click what is left, repeat). The largest loss is taking the wrong object
 for the target after a grip attempt, and then stopping satisfied. 12 actions are confirmed on new shapes.

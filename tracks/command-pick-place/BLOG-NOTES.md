@@ -805,3 +805,36 @@ which module of a failed robot policy to ask about.
 **Limits known before.** The simulated person always clicks the right object, at once, and never tires.
 
 **My predictions.** Perfect 92, never 77, random 80, unsure 85, every time 88 %; 0.6 extra clicks per scene.
+
+### Result: a second click gives back 7 points; that the script knows when to ask is not shown
+
+n = 200 paired, `simple:5`, seeds 69000-69199, simulation only, 12 actions.
+
+| script | success | extra clicks per scene | stopped satisfied but wrong |
+|---|---|---|---|
+| perfect outlines | 92 % [88-95] | 0 | 2 |
+| camera, never asks | 73 % [66-79] | 0 | 20 |
+| camera, asks at random | 76 % [70-82] | 0.57 | 12 |
+| camera, asks when unsure | 80 % [74-85] | 0.47 | 7 |
+| camera, asks at every photo | 84 % [78-88] | 5.03 | 3 |
+
+- *Valid:* passed, 92 %.
+- *Asking helps:* passed, +7.0 [3.5, 11.0] over never, 15 won, 1 lost.
+- *It knows when:* **failed**, +3.5 [-0.5, 7.5] over random, 12 won, 5 lost, p = 0.14.
+- *Good enough:* passed as written: 3.5 points under asking every time, 0.47 clicks. The interval [-1.5, 8.5] does not exclude a gap above 5.
+- *Something to learn:* **failed**, asking every time is 9.0 [3.5, 14.5] points under perfect outlines, 10 asked. No training.
+
+**What the plan says and what I do.** The plan said that without a win over random the timing rule is not worth its code. So it is not the default and I claim
+nothing for it. The option stays in `bench.py`, because random asking did not clearly beat never asking either (+3.5 [0.0, 7.0]) and the next test needs a comparison.
+
+**Why the timing test was weak (looked at afterwards).** Only 21 of 200 scenes lose the target in a later photo without asking, so only there can timing matter.
+In those the rule asked in 19 and 13 succeeded; random asked in 11 and 8 succeeded; never asking 4; perfect outlines 18. In the other 179 scenes the rule asked in 31, random
+in 71, and success is about the same (147 and 145). This looks like good timing, but these scenes were picked by the result of one arm. With the disagreement seen here a
+3.5-point difference would need about 550 scenes to show.
+
+**A right click is not a right outline.** Asked at every photo, the script still outlined something wrong in 82 of 1005 photos, in 38 scenes (never asking: 118 of 981,
+37 scenes). The person says *which* object; SAM still decides where it ends. A click does stop the script from being wrong and satisfied: 20 scenes down to 3.
+
+**Predictions.** Perfect 92 (92), never 77 (73), random 80 (76), unsure 85 (80), every time 88 (84); 0.6 clicks (0.47). Order right, camera arms about 4 too high.
+
+**Limits.** The person always clicks the right object and never tires; one simulated lamp; the height is given. No real photo has been tried.

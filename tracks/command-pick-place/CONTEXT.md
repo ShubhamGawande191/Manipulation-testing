@@ -61,5 +61,7 @@ whether learning (IL, then IL + RL) fixes that stage better than a fair scripted
 10. Done: `bench.py both`, n = 199. A script that switches between push and set aside: 77 against 76 %, not kept as default. With 12 instead of 6 actions
     (exploratory, same scenes): 91 against 87 %, 7 points under the ceiling. No training here.
 11. Done: `bench.py camera`, n = 150, new shapes, 12 actions. Switch 93 % with perfect outlines, 77 % from one click and photos (35 % if touching neighbours
-    are one patch). 13 of the 30 lost scenes: the wrong object was taken for the target, mostly right after a grip. No training. Next: how much comes back
-    if the script checks what it holds or asks for a second click when unsure.
+    are one patch). 13 of the 30 lost scenes: the wrong object was taken for the target, mostly right after a grip. No training.
+12. Done: `bench.py ask`, n = 200, new shapes. A second click from the person: 73 % never, 76 % at random moments, 80 % when unsure (0.47 clicks per scene),
+    84 % at every photo, 92 % with perfect outlines. Asking helps (+7 [3.5, 11]); that the script knows when is not shown (+3.5 [-0.5, 7.5] over
+    random). No training. Next: the outline itself, which is still wrong in 8 % of photos after a right click; and real photos.
