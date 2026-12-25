@@ -28,5 +28,20 @@ Code enforces it; the agent cannot raise a limit. Unknown thing: gentlest card. 
 Tried and removed: stopping the jaws when the motor lags its command by a set amount. The hold was 37 N at every setting, because the twin's gripper is at
 its limit after a very small lag. The twin's gripper stiffness was never fitted to ours, so forces in N are the twin's, not the bench's.
 
+Result (20 tuning scenes, seeds 48976-48995, all families, nobody interferes, `watch`):
+
+| torque limit | success | squeeze, median | highest squeeze, median | slipped out |
+|---|---|---|---|---|
+| 0.05 | 0/20 | 0.5 N | 2 N | 11 times |
+| 0.10 | 7/20 | 1 N | 2 N | 68 times |
+| 0.15 | 16/20 | 11 N | 16 N | 2 times |
+| 0.20 | 16/20 | 14 N | 23 N | once |
+| 0.50 (the bench setting) | 15/20 | 37 N | 70 N | never |
+
+- 0.15 does as well as 0.5 with under a third of the force. 20 scenes cannot show a small difference.
+- The jump from 1 N to 11 N between 0.10 and 0.15 is the twin's gripper: below that its own friction eats the torque. On the bench this floor may lie
+  elsewhere, so 0.15 is not a setting to copy; it says a scale measurement is worth doing.
+- Squeezing harder does not help the failures: three of the four gems (stones with sloping sides) fail at 0.15, 0.2 and 0.5 alike.
+
 ## Next on the bench (operator present)
 A kitchen scale between the jaws: torque limit against newtons, 5 settings, 3 times each. Until then no fragile thing goes in the jaws.
