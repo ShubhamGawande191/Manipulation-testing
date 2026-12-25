@@ -169,6 +169,7 @@ class Eyes:
         ok = (p[:, 0] > 0.10) & (p[:, 0] < 0.38) & (np.abs(p[:, 1]) < 0.22) & (ray[:, 2] < 0)
         self.area = ok.reshape(480, 640)
         self.empty = self.shot(parked=True)
+        self.costs = []  # how badly each candidate fits in `find_among`, best first
         self.order = []  # where the neighbours were in the last photo
         self.seen = None  # colour, size and place of the target when last seen
 
@@ -236,8 +237,9 @@ class Eyes:
         if np.count_nonzero(foreground(rgb, last, self.area) & mask) < 0.15 * np.count_nonzero(
             mask
         ):
+            self.costs = []  # its old place has not changed
             return deepest(mask)
-        best = None
+        found = []
         for m in split(rgb, fore, np.zeros_like(fore)):
             if is_shadow(rgb, self.empty, self.area, m):
                 continue
@@ -246,10 +248,10 @@ class Eyes:
             far = np.linalg.norm(mid - at) / 40
             if gripped:
                 far = min(far, np.linalg.norm(mid - goal) / 40, 2.0)
-            cost = abs(np.log(np.count_nonzero(m) / size)) + off + far
-            if best is None or cost < best[0]:
-                best = cost, m
-        return deepest(best[1]) if best else None
+            found.append((abs(np.log(np.count_nonzero(m) / size)) + off + far, deepest(m)))
+        found.sort()
+        self.costs = [c for c, _ in found]
+        return found[0][1] if found else None
 
     def outline(self, rgb, uv, how):
         """(target outline, everything that changed since the empty table).

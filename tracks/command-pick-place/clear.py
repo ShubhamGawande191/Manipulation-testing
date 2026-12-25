@@ -243,6 +243,7 @@ class Clear:
         row["did"] = []
         for step in range(b.cfg.budget):
             row["used"], done, err, self.last, before = step + 1, None, None, None, e
+            b.jaw, b.held = [], []
             try:
                 own = self.grips(e)
                 now = self.room(e, own, e["each"]) if own else 99.0

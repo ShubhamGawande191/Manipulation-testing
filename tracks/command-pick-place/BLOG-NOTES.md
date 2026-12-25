@@ -771,3 +771,37 @@ My runner then computed the remaining scenes and threw them away. Both are fixed
 though smaller than I thought.
 
 **Limits.** One simulated lamp with hard shadows, plain colours, a photo of the empty table. The object's height is still given, not seen.
+
+## A second click: the plan, written before the test run
+
+**Question.** The camera version loses 15 points, and the largest single part is taking another object for the target. How much comes back if the script may
+ask the person to click again, and does it know when to ask?
+
+**What building it showed (practice: 40 of the `simple:4` scenes, all 17 in which the target was lost and 23 others).**
+
+1. *An idea dropped for free.* I hoped the closed jaw would tell whether the arm holds something. In the 40 grips up to the first loss it never closed on
+   nothing, so it has nothing to say. Checked from a log, before building anything.
+2. *Logging changed the result.* Reading the jaw one extra time drew from the simulated sensor noise, and only 7 of 40 scenes replayed the same. 7 of 40 outcomes
+   flipped (24 against 27 successes). That is how much luck is in one episode, and why the arms below share everything until the first click.
+3. *When to ask.* Nothing in the photo matches the target well (score above 1.5), or the jaws carried something and yet its old place looks unchanged.
+   That asks at 19 of 141 photos and catches 12 of 15 losses. Asking after every grip: 40 photos, 8 caught.
+
+On these scenes: 28 of 36 with it, 22 without (6 won, 0 lost). They chose the rule, so this proves nothing.
+
+**Earlier work** (titles and abstracts only, not read in depth): KnowNo (arXiv 2307.01928) calibrates when a language planner asks; 2602.10289 does it for
+which module of a failed robot policy to ask about.
+
+**Test.** New shapes `simple:5`, seeds 69000 to 69199, n = 200, 12 actions, switch script, same scenes: perfect outlines; camera that never asks; asks at random
+(13 % of later photos, the rate measured in practice); asks when unsure; asks at every photo.
+
+- *Valid:* perfect outlines >= 85 %.
+- *Asking helps:* unsure beats never by >= 5 points, interval above 0. Otherwise remove it.
+- *It knows when:* unsure beats random, interval above 0. Otherwise any click helps and the rule is not worth its code.
+- *Good enough:* unsure within 5 points of asking every time, with at most 1 extra click per scene on average.
+- *Something to learn:* if asking every time is still >= 10 points under perfect outlines, the gap is the outline itself, not which object.
+
+**Strongest other explanation.** A click helps not by naming the object but by giving SAM a new pixel, and so a better outline. The random arm shares that benefit.
+
+**Limits known before.** The simulated person always clicks the right object, at once, and never tires.
+
+**My predictions.** Perfect 92, never 77, random 80, unsure 85, every time 88 %; 0.6 extra clicks per scene.

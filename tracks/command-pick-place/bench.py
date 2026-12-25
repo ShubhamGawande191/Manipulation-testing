@@ -261,6 +261,7 @@ class Cfg:
     see: str = "truth"  # truth | centre | mask+height | mask | click
     park: float = 1.2  # rad, base angle while a photo is taken; at 1.2 the gripper hides a corner
     split: str = ""  # neighbours from pixels: "" one patch for all | lump | sam (one by one)
+    ask: str = ""  # a second click in later photos: "" never | unsure | random | always
     eyes: str = "ideal"  # ideal outlines | from pixels: diff | sam (see eyes.py)
     noise: float = 0.0  # m, extra detection error (sd per axis)
     aim: str = "pads"  # pads | tip: what is steered onto the object
@@ -393,6 +394,9 @@ class Bench:
         c, m = self.cfg, self.m
         self.seed, self.seen_iou = seed, []
         self.gripped = True  # was the last action a grip of the target?
+        self.clicks, self.coin = 0, np.random.default_rng([seed, 9])  # its own dice: until it
+        # asks, an episode is identical to the one that never asks
+        self.picks, self.jaw, self.held = [], [], []  # what later photos were judged by
         self.seen_near = []  # was each true neighbour outlined, photo by photo
         if self.eyes is not None:
             self.eyes.close()
@@ -531,6 +535,17 @@ class Bench:
                 uv = self.eyes.find_among(rgb, goal, self.gripped)
             else:
                 uv = self.eyes.find_again(rgb, goal)
+            if self.cfg.split:
+                right = uv is not None and bool(true[self.target][uv[1], uv[0]])
+                self.picks.append(
+                    [right, self.gripped, [round(c, 2) for c in self.eyes.costs[:3]]]
+                    + [self.jaw, self.held, int(np.count_nonzero(true[self.target]))]
+                )
+                if self.ask(uv):
+                    self.clicks += 1
+                    if np.count_nonzero(true[self.target]) < 20:
+                        raise Abort("not_visible")
+                    uv = self.eyes.click(true[self.target])
             if uv is None:
                 raise Abort("lost")
         mask, fore = self.eyes.outline(rgb, uv, self.cfg.eyes)
@@ -542,6 +557,16 @@ class Bench:
         for n in self.active[1:]:
             self.seen_near.append(max((eyes.iou(true[n], m) for m in rest), default=0) > 0.5)
         return mask, rest
+
+    def ask(self, uv):
+        """Should the person click the target again in this photo? unsure: nothing fits well, or the
+        jaws carried something and yet the target's old place has not changed."""
+        if self.cfg.ask == "random":  # as often as "unsure", at moments that mean nothing
+            return self.coin.random() < ASK_RATE
+        if self.cfg.ask == "unsure":
+            costs = self.eyes.costs
+            return uv is None or (costs[0] > 1.5 if costs else len(self.jaw) == 2 and self.gripped)
+        return self.cfg.ask == "always"
 
     def to_table(self, mask, z):
         ys, xs = np.nonzero(mask)
@@ -697,7 +722,9 @@ class Bench:
             meas = []
             for _ in range(5):
                 self.tick(q)
-                meas.append(self.fk.tip(self.be.read()["q"]))
+                now = self.be.read()["q"]  # each read draws noise: do not read again for the jaw
+                self.felt = float(now[5])
+                meas.append(self.fk.tip(now))
             err = goal - np.mean(meas[2:], axis=0)
             if not self.cfg.trim:
                 if _ >= 3:
@@ -927,6 +954,7 @@ class Bench:
             row["end"] = str(err)
         row["iou"] = self.seen_iou
         row["near_seen"] = [int(sum(self.seen_near)), len(self.seen_near)]
+        row["picks"], row["clicks"] = self.picks, self.clicks
         row["sim_s"] = round(self.d.time, 1)
         x = self.points(self.target)
         self.d.qvel[:] = 0
@@ -1008,6 +1036,8 @@ class Bench:
         self.close()
         self.line(a[2] + up + shift, *a[4])
         self.settle(a[2] + up, *a[4])
+        self.jaw = [self.felt]  # after lifting, then before letting go
+        self.held = [bool(self.pos(self.target)[2] > self.z0 + 0.03)]  # truth, only for the log
         if not self.lifted():
             raise Abort("not_grasped")
         self.go(b[2] + over, *b[4])
@@ -1015,6 +1045,8 @@ class Bench:
             raise Abort("dropped")
         self.line(b[2], b[0], b[1])
         self.settle(b[2], b[0], b[1])
+        self.jaw.append(self.felt)
+        self.held.append(bool(np.linalg.norm(self.pos(self.target)[:2] - self.goal) < 0.03))
         # open past the width we hold: a fixed opening kept wide objects in the jaws
         self.grip(max(-1.78, min(-1.2, self.be.read()["q"][5] - 0.5)))
         self.line(b[2] + over, *b[4])
@@ -1107,6 +1139,7 @@ BOTH = {
     "coin flip, clear again": replace(TOUCH, clear="coin", persist=True),
     "switch, clear again": replace(TOUCH, clear="switch", persist=True),
 }
+ASK_RATE = 0.13  # of later photos, as "asks when unsure" did on practice scenes
 FAR = replace(TOUCH, budget=12)
 LIFT, SWITCH = replace(FAR, clear="aside"), replace(FAR, clear="switch", persist=True)
 CAMERA = {
@@ -1115,6 +1148,14 @@ CAMERA = {
     "switch, perfect outlines": SWITCH,
     "switch, camera, lumps": replace(SWITCH, eyes="sam, sane", split="lump"),
     "switch, camera, one by one": replace(SWITCH, eyes="sam, sane", split="sam"),
+}
+ALONE = CAMERA["switch, camera, one by one"]
+ASK = {
+    "perfect outlines": SWITCH,
+    "never asks": ALONE,
+    "asks at random": replace(ALONE, ask="random"),
+    "asks when unsure": replace(ALONE, ask="unsure"),
+    "asks every time": replace(ALONE, ask="always"),
 }
 # how large must the camera error get before location is the weak stage? (exploratory)
 BLUR = {f"{1000 * e:g} mm per axis": replace(EYES, noise=e) for e in (0.008, 0.012, 0.016)}
@@ -1217,6 +1258,7 @@ if __name__ == "__main__":
             "touching",
             "both",
             "camera",
+            "ask",
         ),
     )
     ap.add_argument("--n", type=int, default=100)
@@ -1238,6 +1280,7 @@ if __name__ == "__main__":
         touching=TOUCHING,
         both=BOTH,
         camera=CAMERA,
+        ask=ASK,
     )[a.what]
     if a.objects:
         arms = {k: replace(c, objects=a.objects) for k, c in arms.items()}
