@@ -701,3 +701,38 @@ reason. Those scenes were replayed with 12 (the first six actions were identical
 - Two of set aside's 22 rescues needed no extra action: the 15 N stop had hit while it was putting the target down, and only a later step let go.
 - Predictions: removed 98 (98) and set aside 75 (76) right; clear again 80 (75), coin 84 (73), switch 86 (77) all too hopeful.
 - For papers: ask how many actions the baseline was allowed, and whether more of them closes the gap.
+
+## Touching objects from the camera: the plan, written before the test run
+
+**Question.** So far the script was given every outline. What does it lose when it gets one click, a photo, and a photo of the empty table?
+
+**What building it showed (seen shapes `simple:2`).**
+
+1. *Neighbours.* The old method sees everything beside the target as one patch: 2 of 96 neighbours outlined. Clicking SAM on the middle of
+   what is left, again and again, finds 89 of 96.
+2. *Shadows become objects.* 41 of 137 outlines were shadows. A shadow dims the table evenly, in all colours, and here always to 0.43-0.54 of its
+   brightness. That band belongs to one simulated lamp. A real room needs its own, and soft shadows may not have one.
+3. *Which one is mine?* The first version failed in 4 of 16 scenes, always because a later photo gave the wrong object as the target. My old rule assumed
+   that only the target ever moves. Now it uses what the arm just did: after a push or lift the target is still near its old place.
+4. *Errors that feed themselves.* The script refreshed its memory of the target after each photo, so one wrong pick was permanent (eight grips of
+   the wrong thing). Colour and size now stay those of the first photo, the only one a person vouched for.
+5. *White on white.* One finished job was undone because SAM answered "the whole table" for a white box at its goal. Now an answer
+   far bigger than the object is refused.
+
+Development ended at about 18 of 24 with the camera against 21 of 24 with perfect outlines, on scenes used for these fixes, so the test should be lower.
+
+**Test.** New shapes `simple:4`, seeds 68000 to 68149, n = 150, 12 actions, same scenes for all arms: neighbours removed; set aside, perfect
+outlines; switch, perfect outlines; switch, camera, neighbours as connected lumps; switch, camera, neighbours one by one.
+
+- *Valid:* neighbours removed >= 90 %.
+- *12 actions confirmed:* switch with perfect outlines >= 85 %. (It was 91 %, found after the fact.)
+- *Switch over set aside, perfect outlines:* interval above 0, else set aside stays the default.
+- *Camera good enough:* one by one loses <= 10 points to perfect outlines.
+- *Outlining neighbours one by one is worth it:* >= 10 points over lumps, interval above 0. If not, remove it.
+- *Something to learn:* only if the camera loses >= 15 points and one seeing stage (target outline, neighbours, which object is the target) accounts for
+  at least half of the lost scenes. Then that stage is the candidate, not the arm's motion.
+
+**Strongest other explanation for a loss.** Not seeing but luck: every script fails about one scene in ten for reasons of contact. So lost scenes are only
+blamed on seeing if the target outline was wrong (overlap under 0.3) in some photo.
+
+**My predictions.** Removed 98, set aside 86, switch 90, lumps 55, one by one 72 %, and "which object is the target" as the largest single cause.

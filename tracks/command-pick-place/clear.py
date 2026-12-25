@@ -265,6 +265,7 @@ class Clear:
                 if done is None:
                     self.stopped = "push" if isinstance(self.last, tuple) else "lift"
             row["did"].append(done or "failed")
+            b.gripped = done == "grip"
             if step + 1 == b.cfg.budget:
                 break
             b.guard = False  # already above everything

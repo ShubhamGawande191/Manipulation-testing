@@ -12,15 +12,14 @@ import cv2
 import mujoco
 import numpy as np
 
-_sam, _last = None, (None, None)
+_sam, _last = None, (None, None, {})  # the photo itself, its embedding, answers per click
 
 
 def sam_masks(rgb, uv):
     """SAM 2.1 tiny, one click: three outlines and its own score for each."""
     global _sam, _last
-    key = (id(rgb), *uv)
-    if _last[0] == key:
-        return _last[1]
+    if _last[0] is rgb and tuple(uv) in _last[2]:
+        return _last[2][tuple(uv)]
     import torch
 
     if _sam is None:
@@ -35,10 +34,16 @@ def sam_masks(rgb, uv):
     x = proc(images=rgb, input_points=[[[[float(v) for v in uv]]]], input_labels=[[[1]]],
              return_tensors="pt")  # fmt: skip
     with torch.no_grad():
-        o = model(**x)
+        if _last[0] is not rgb:  # encoding takes 3 s, a click on the encoded photo 0.1 s
+            _last = rgb, model.get_image_embeddings(x["pixel_values"]), {}
+        o = model(
+            image_embeddings=_last[1],
+            input_points=x["input_points"],
+            input_labels=x["input_labels"],
+        )
     masks = proc.post_process_masks(o.pred_masks, x["original_sizes"])[0][0].numpy() > 0
-    _last = key, (masks, o.iou_scores[0, 0].numpy())
-    return _last[1]
+    _last[2][tuple(uv)] = masks, o.iou_scores[0, 0].numpy()
+    return _last[2][tuple(uv)]
 
 
 def iou(a, b):
@@ -73,6 +78,69 @@ def foreground(rgb, empty, area, thr=14):
     return np.isin(lab, [i for i in range(1, n) if st[i, cv2.CC_STAT_AREA] >= 25])
 
 
+def patches(fore, least=25):
+    n, lab, st, _ = cv2.connectedComponentsWithStats(fore.astype(np.uint8))
+    return [lab == i for i in range(1, n) if st[i, cv2.CC_STAT_AREA] >= least]
+
+
+def split(rgb, fore, target, tries=10):
+    """The other things on the table, one outline each: click the middle of what is left, take
+    SAM's answer, cross it off, repeat. Parts SAM cannot name stay in as plain patches."""
+    grown = cv2.dilate(target.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+    left, out, odd = fore & ~grown, [], np.zeros_like(fore)
+    for _ in range(tries):
+        left = (
+            cv2.morphologyEx(left.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)) > 0
+        )
+        if np.count_nonzero(left) < 40:
+            break
+        x, y = deepest(left)
+        masks, score = sam_masks(rgb, (x, y))
+        good = None
+        for i in np.argsort(-score):
+            m = masks[i]
+            a = np.count_nonzero(m)
+            inside = np.count_nonzero(m & fore) > 0.6 * a
+            if a >= 25 and m[y, x] and inside and np.count_nonzero(m & target) < 0.2 * a:
+                good = m & ~target
+                break
+        if good is None:
+            _, lab = cv2.connectedComponents(left.astype(np.uint8))
+            good = lab == lab[y, x]
+            odd |= good
+        else:
+            out.append(good & ~np.any(out, axis=0) if out else good)
+        left &= ~(cv2.dilate(good.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0)
+    return [m for m in out if np.count_nonzero(m) >= 25] + patches(odd)
+
+
+SHADOW = (0.42, 0.56)  # table brightness left in a shadow: room light / all light, one lamp here
+
+
+def is_shadow(rgb, empty, area, m):
+    """A shadow dims the table evenly, in every colour alike and by the lamp's fixed share. The
+    band is this scene's; a real room has softer shadows and needs its own."""
+    c = cv2.erode(m.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+    c = c if np.count_nonzero(c) > 8 else m
+    q = (rgb[c].astype(float) + 1) / (empty[c].astype(float) + 1)
+    q /= np.median((rgb[area].astype(float) + 1) / (empty[area].astype(float) + 1))
+    dim, spread = np.median(q, axis=0), np.percentile(q.mean(1), [10, 90])
+    return SHADOW[0] < dim.mean() < SHADOW[1] and np.ptp(dim) < 0.03 and np.ptp(spread) < 0.08
+
+
+def same_order(new, old):
+    """``new`` outlines in the order of the nearest ``old`` ones, so number 2 stays number 2."""
+    mid = [np.argwhere(m).mean(0) for m in new]
+    slots, free = [None] * len(old), set(range(len(new)))
+    near = [(np.linalg.norm(p - q), i, j) for i, p in enumerate(mid) for j, q in enumerate(old)]
+    for _, i, j in sorted(near):
+        if i in free and slots[j] is None:
+            slots[j] = i
+            free.discard(i)
+    order = [i for i in slots if i is not None] + sorted(free)
+    return [new[i] for i in order], [mid[i] for i in order]
+
+
 class Eyes:
     def __init__(self, bench, seed):
         self.b, m = bench, bench.m
@@ -101,6 +169,7 @@ class Eyes:
         ok = (p[:, 0] > 0.10) & (p[:, 0] < 0.38) & (np.abs(p[:, 1]) < 0.22) & (ray[:, 2] < 0)
         self.area = ok.reshape(480, 640)
         self.empty = self.shot(parked=True)
+        self.order = []  # where the neighbours were in the last photo
         self.seen = None  # colour, size and place of the target when last seen
 
     def shot(self, parked=False):
@@ -122,6 +191,8 @@ class Eyes:
         ys, xs = np.nonzero(mask)
         if len(xs):
             colour = np.median(rgb[mask], axis=0)
+            if self.seen is None:
+                self.sure = colour, len(xs)
             self.seen = colour, len(xs), np.array([xs.mean(), ys.mean()]), mask, rgb
 
     def find_again(self, rgb, goal):
@@ -152,15 +223,60 @@ class Eyes:
                 best = cost, i
         return deepest(lab == best[1]) if best else None
 
+    def find_among(self, rgb, goal, gripped):
+        """`find_again` for scenes in which the arm also moves the neighbours.
+
+        Colour and size come from the first photo, the only one a person vouched for: updating
+        them would make one wrong pick permanent. Where to expect it follows from what the arm just
+        did: near its old place after a push or a lift of a neighbour; after a grip also at the
+        goal, or, dropped, anywhere."""
+        _, _, at, mask, last = self.seen
+        colour, size = self.sure
+        fore = foreground(rgb, self.empty, self.area)
+        if np.count_nonzero(foreground(rgb, last, self.area) & mask) < 0.15 * np.count_nonzero(
+            mask
+        ):
+            return deepest(mask)
+        best = None
+        for m in split(rgb, fore, np.zeros_like(fore)):
+            if is_shadow(rgb, self.empty, self.area, m):
+                continue
+            off = np.abs(np.median(rgb[m], axis=0) - colour).max() / 40
+            mid = np.argwhere(m).mean(0)[::-1]
+            far = np.linalg.norm(mid - at) / 40
+            if gripped:
+                far = min(far, np.linalg.norm(mid - goal) / 40, 2.0)
+            cost = abs(np.log(np.count_nonzero(m) / size)) + off + far
+            if best is None or cost < best[0]:
+                best = cost, m
+        return deepest(best[1]) if best else None
+
     def outline(self, rgb, uv, how):
         """(target outline, everything that changed since the empty table).
 
-        diff: the changed patch under the click. sam: the outline SAM scores highest."""
+        diff: the changed patch under the click. sam: the outline SAM scores highest. sam, sane:
+        the best one that is not far bigger than the object can be, else the patch."""
         fore = foreground(rgb, self.empty, self.area)
         if how == "diff":
             return blob(fore, uv), fore
         masks, score = sam_masks(rgb, uv)
+        if how == "sam, sane":  # a white thing on a white table: SAM's favourite is the table
+            most = 2.5 * self.sure[1] if self.seen else 0.1 * np.count_nonzero(self.area)
+            for i in np.argsort(-score):
+                if np.count_nonzero(masks[i]) < most:
+                    return masks[i], fore
+            return blob(fore, uv), fore  # no sane answer: what changed there
         return masks[score.argmax()], fore
+
+    def neighbours(self, rgb, fore, target, how):
+        """The other things one by one. lump: connected patches. sam: split by SAM, no shadows."""
+        if how == "lump":
+            out = patches(fore & ~target)
+        else:
+            out = split(rgb, fore, target)
+            out = [m for m in out if not is_shadow(rgb, self.empty, self.area, m)]
+        out, self.order = same_order(out, self.order)
+        return out
 
     def close(self):
         self.r.close()

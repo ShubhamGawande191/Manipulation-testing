@@ -260,6 +260,7 @@ class Cfg:
     room: str = "ignore"  # ignore | plan: choose grip and opening to miss the neighbours seen
     see: str = "truth"  # truth | centre | mask+height | mask | click
     park: float = 1.2  # rad, base angle while a photo is taken; at 1.2 the gripper hides a corner
+    split: str = ""  # neighbours from pixels: "" one patch for all | lump | sam (one by one)
     eyes: str = "ideal"  # ideal outlines | from pixels: diff | sam (see eyes.py)
     noise: float = 0.0  # m, extra detection error (sd per axis)
     aim: str = "pads"  # pads | tip: what is steered onto the object
@@ -391,6 +392,8 @@ class Bench:
     def reset(self, seed: int):
         c, m = self.cfg, self.m
         self.seed, self.seen_iou = seed, []
+        self.gripped = True  # was the last action a grip of the target?
+        self.seen_near = []  # was each true neighbour outlined, photo by photo
         if self.eyes is not None:
             self.eyes.close()
         self.eyes = None
@@ -523,13 +526,22 @@ class Bench:
             uv = self.eyes.click(true[self.target])
         else:
             rgb = self.eyes.shot()
-            uv = self.eyes.find_again(rgb, self.to_photo(np.r_[self.goal, TABLE + 0.01]))
+            goal = self.to_photo(np.r_[self.goal, TABLE + 0.01])
+            if self.cfg.split:
+                uv = self.eyes.find_among(rgb, goal, self.gripped)
+            else:
+                uv = self.eyes.find_again(rgb, goal)
             if uv is None:
                 raise Abort("lost")
         mask, fore = self.eyes.outline(rgb, uv, self.cfg.eyes)
         self.eyes.remember(rgb, mask, uv)
         self.seen_iou.append(round(eyes.iou(mask, true[self.target]), 2))
-        return mask, [fore & ~mask]
+        if not self.cfg.split:
+            return mask, [fore & ~mask]
+        rest = self.eyes.neighbours(rgb, fore, mask, self.cfg.split)
+        for n in self.active[1:]:
+            self.seen_near.append(max((eyes.iou(true[n], m) for m in rest), default=0) > 0.5)
+        return mask, rest
 
     def to_table(self, mask, z):
         ys, xs = np.nonzero(mask)
@@ -573,7 +585,7 @@ class Bench:
         est["others"] = np.zeros((0, 2))
         if c.see != "truth" and c.clutter:
             pts = [self.to_table(m, 0.015) for m in rest]
-            est["others"] = np.vstack(pts) + self.cam_err
+            est["others"] = np.vstack([*pts, np.zeros((0, 2))]) + self.cam_err
             est["each"] = [p + self.cam_err for p in pts if len(p) >= 20]
         est["height"] = height
         return est
@@ -914,6 +926,7 @@ class Bench:
         except Abort as err:
             row["end"] = str(err)
         row["iou"] = self.seen_iou
+        row["near_seen"] = [int(sum(self.seen_near)), len(self.seen_near)]
         row["sim_s"] = round(self.d.time, 1)
         x = self.points(self.target)
         self.d.qvel[:] = 0
@@ -1094,6 +1107,15 @@ BOTH = {
     "coin flip, clear again": replace(TOUCH, clear="coin", persist=True),
     "switch, clear again": replace(TOUCH, clear="switch", persist=True),
 }
+FAR = replace(TOUCH, budget=12)
+LIFT, SWITCH = replace(FAR, clear="aside"), replace(FAR, clear="switch", persist=True)
+CAMERA = {
+    "neighbours removed": replace(FAR, blocks="none"),
+    "set aside, perfect outlines": LIFT,
+    "switch, perfect outlines": SWITCH,
+    "switch, camera, lumps": replace(SWITCH, eyes="sam, sane", split="lump"),
+    "switch, camera, one by one": replace(SWITCH, eyes="sam, sane", split="sam"),
+}
 # how large must the camera error get before location is the weak stage? (exploratory)
 BLUR = {f"{1000 * e:g} mm per axis": replace(EYES, noise=e) for e in (0.008, 0.012, 0.016)}
 
@@ -1189,6 +1211,7 @@ if __name__ == "__main__":
             "pixels",
             "touching",
             "both",
+            "camera",
         ),
     )
     ap.add_argument("--n", type=int, default=100)
@@ -1209,6 +1232,7 @@ if __name__ == "__main__":
         pixels=PIXELS,
         touching=TOUCHING,
         both=BOTH,
+        camera=CAMERA,
     )[a.what]
     if a.objects:
         arms = {k: replace(c, objects=a.objects) for k, c in arms.items()}
