@@ -20,6 +20,7 @@ Memory helps by keeping what the agent found out (a camera offset), not by bette
 Which camera moved, by turning the wrist: `camera_check.py`, `issues/005-which-camera-lies.md`.
 
 Planned motion instead of waypoints (twin only): `robot-assistant --teleop --mpc`, `issues/006-mpc-mover.md`.
+Targets that move while the arm moves (twin only): looking again helps, planning does not. `moving_targets.py`, `issues/007-moving-targets.md`.
 
 ## Parts (the longer plan)
 1. **Strategist** (slow, seconds): gets the photo and the outlines found in it, names a skill from a fixed list and its

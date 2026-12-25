@@ -4,6 +4,14 @@ Dated entries: what we tried, what came out (with n and intervals), what was wro
 decided what we did. This is the raw material for the blog posts; the runbook holds the procedures,
 `.colony/tasks.yaml` holds what's next. Negative results and our own mistakes go in here too.
 
+## 2026-12-25 (targets that move: look again, no need to plan)
+
+A cube or a "here" that moves on a circle at 20 mm/s while the arm moves (agent-teleop issue 007, twin only). Aiming once at the predicted place: 0/40 on
+the "here", 14/40 on the cube. Chasing it with plain inverse kinematics: 40/40 and 39/40. Chasing it with the MPC: 40/40 and 40/40, no more accurate.
+At the live cap of 0.1 rad/s the plain chase fell to 3/40, because sinking used up the joint speed it needed to follow; sinking at 10 instead of
+30 mm/s gave 38/40, the same as the MPC, which was 7 s faster. A first run on the cube gave 0/40 for both chasers: a late change made the arm follow
+the cube in its own hand. Rerun every tuned case after the last code change, before using gate seeds.
+
 ## 2026-12-25 (an MPC for pick and place: smoother, not needed)
 
 `assistant/mpc.py` replaces the mover of `/teleop`; the steps stay the same (agent-teleop issue 006). Empty table 99/100 against 99/100, about a third

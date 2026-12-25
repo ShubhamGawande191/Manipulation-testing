@@ -1,6 +1,6 @@
 ---
 id: agent-teleop/007
-status: open
+status: closed
 opened: 2026-12-25
 ---
 # Does the MPC pay off when the target moves while the arm moves?
@@ -31,3 +31,26 @@ Tuning only on seeds 48700-48799.
 The first run (76100-76139) failed: `servo` and `mpc` 0 of 40. A change made after the last practice run on this case kept the chase going until the
 gripper reached "closed", which lies outside the joint limit, so the arm followed the cube in its own hand. Fixed, with a test. Same gate and
 movers, new seeds 76300-76339. Both runs are reported.
+
+## Result (2026-12-25, twin only)
+| case | `ahead` | `servo` | `servo_slow` | `mpc` | gate |
+|---|---|---|---|---|---|
+| "here" moves, 20 mm/s | 0/40 [0-9] | 40/40 [91-100] | | 40/40 [91-100] | pass |
+| "this" moves, first run | 21/40 [37-67] | 0/40 [0-9] | | 0/40 [0-9] | **fail** (bug above) |
+| "this" moves, second run | 14/40 [22-50] | 39/40 [87-100] | | 40/40 [91-100] | pass |
+| "here" at 40 mm/s | | 38/40 [83-99] | | 38/40 [83-99] | none |
+| "here" at 10 mm/s, cap 0.1 rad/s | | 3/40 [3-20] | 38/40 [83-99] | 38/40 [83-99] | none |
+
+Paired, median differences with 95 % intervals, scenes where both placed:
+- "here", MPC minus `ahead`: error -24.7 mm [-27.6, -23.4]. MPC minus `servo`: 0.0 mm [-0.2, 0.1].
+- "this", second run: MPC placed 26 scenes that `ahead` did not, none the other way. MPC against `servo`: 1 to 0, error 0.0 mm [-0.1, 0.2].
+- At 0.1 rad/s, MPC minus `servo_slow`: error -0.6 mm [-1.3, 0.4], time -7.0 s [-10, -5] of about 125, success the same scenes.
+
+**So: looking again while moving is what helps. The planner does not earn its place** by the rule set above: against a servo with a sensible
+sinking speed it is no better in success or error. It saves one hand-set number and 7 s at the live speed limit.
+
+Lesson: rerun every tuned case after the last code change, before spending gate seeds. The first "this" run was lost to skipping that.
+
+Limits: one circle at constant speed; the "here" is a given pixel, not something seen; the sliding cube stops at the first touch of a finger, a real
+one would be pushed on or keep pulling; pictures drawn without shadows (three quarters of the drawing time without a GPU), for all movers;
+`chase` is only called by `moving_targets.py`, not yet a command of `/teleop`; nothing run on the arm.
