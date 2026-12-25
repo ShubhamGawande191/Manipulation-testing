@@ -112,3 +112,21 @@ def test_chase_stops_following_what_it_has_grasped(cap):
     s.chase(lambda t: env.cube()[:2].copy(), lambda: ticks[0] / 50, 0.01, 0.0)
     assert abs(env.cube()[2] - env.side / 2 + 0.0275) < 0.01  # still on the table
     assert s.command({"do": "move", "by": [0, 0, 60]})["jaw_gap_mm"] > 12
+
+
+def test_a_thing_resting_on_the_table_is_not_taken_for_sag():
+    """Once wound up, the correction pressed the opened hand onto the table (issue 008)."""
+    from robot_manipulator.sim.envs.cube_place import TABLE_Z
+
+    s = MpcSession(SimScene(seed=48770))
+    s.command({"do": "aside"})
+    x, y = 1e3 * s.scene.env.cube_est[:2]
+    s.command({"do": "move", "x": x, "y": y, "z": 60})
+    s.command({"do": "move", "x": x, "y": y, "z": 12})
+    s.command({"do": "grip", "close": True})
+    s.command({"do": "move", "by": [0, 0, 40]})
+    tip = s.arm.tip(s.arm.cmd)
+    # 5 mm lower than it was picked up: the cube is on the table before the fingertip gets there
+    s.command({"do": "move", "x": 1e3 * tip[0], "y": 1e3 * tip[1], "z": 7})
+    assert s.offset[2] <= 0
+    assert 1e3 * (s.arm.tip(s.arm.cmd)[2] - TABLE_Z) > 5

@@ -10,9 +10,11 @@ full state (`qpos`).
 """
 
 import argparse
+import gc
 import json
 import time
 from collections import Counter
+from concurrent.futures import ProcessPoolExecutor
 from multiprocessing import get_context
 from pathlib import Path
 
@@ -117,7 +119,15 @@ def place(s, goal, at, middle, pan, height):
     return "placed"
 
 
+def spread(work, jobs, workers):
+    """``work`` over all jobs. Unlike multiprocessing.Pool, stops with an error if a worker dies."""
+    ctx = get_context("spawn")
+    with ProcessPoolExecutor(workers, mp_context=ctx, max_tasks_per_child=40) as pool:
+        return list(pool.map(work, jobs))
+
+
 def scene_for(seed, families, twin="train"):
+    gc.collect()  # a session and its recorder hold each other, and with them a whole simulator
     family = families[np.random.default_rng([seed, 5]).integers(len(families))]
     scene = SimScene(seed, thing=thing(family, seed), twin=twin)
     scene.env.model.vis.quality.shadowsize = 0
@@ -194,8 +204,7 @@ def main():
         for s in range(a.start, a.start + a.n)
         for m in a.mover
     ]
-    with get_context("spawn").Pool(a.workers, maxtasksperchild=20) as pool:
-        rows = pool.map(episode, jobs, 2)
+    rows = spread(episode, jobs, a.workers)
     if a.out:
         with open(Path(a.out) / f"{a.skill}-{a.twin}-{a.start}.json", "w") as f:
             json.dump(rows, f)

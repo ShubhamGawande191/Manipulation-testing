@@ -10,14 +10,13 @@ commands of the next 1.6 s; the first 0.4 s are sent.
 
 import argparse
 import json
-from multiprocessing import get_context
 from pathlib import Path
 
 import numpy as np
 
 EVERY, AHEAD, SEND = 5, 16, 4  # ticks per step, steps predicted, steps sent
 SIDES = np.radians(np.arange(0, 360, 15))
-LONGEST = {"pick": 14, "place": 16}  # s
+LONGEST = {"pick": 16, "place": 18}  # s, over the longest recording
 
 
 class Senses:
@@ -167,13 +166,14 @@ def episode(job):
 
 
 def test(a):
+    from collect import spread
+
     from robot_manipulator.eval.stats import fmt_rate
     from robot_manipulator.sim.objects import HELD_OUT, TRAIN
 
     families = TRAIN if a.objects == "train" else HELD_OUT
     jobs = [(p, s, families, a.twin) for p in a.policy for s in range(a.start, a.start + a.n)]
-    with get_context("spawn").Pool(a.workers, maxtasksperchild=25) as pool:
-        rows = pool.map(episode, jobs, 5)
+    rows = spread(episode, jobs, a.workers)
     for p in a.policy:
         mine = [r["success"] for r in rows if r["policy"] == Path(p).stem]
         mine = [v for v in mine if v is not None]

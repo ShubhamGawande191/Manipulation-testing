@@ -35,6 +35,7 @@ OVER = 0.030  # m the fingertip goes over a post: the held cube hangs 12 mm lowe
 FAST = 200.0  # mm/s, empty hand, both ends high (the rule swings joints about as fast)
 FLOOR = 0.001  # m above the table
 OFFSET_MAX = 0.008  # m of sag the feedback may take out: more means something is in the way
+LOW = 0.03  # m above the table: below this the hand or what it holds may be touching it
 W_POS, W_PITCH, W_PITCH_END, W_ROLL, W_JERK = 1.0, 0.02, 1.0, 0.3, 0.5  # per mm^2 or deg^2
 LEAD = 0.10  # s the motors trail the command: a moving target is aimed at this much ahead
 W_SLACK = 2000.0  # per mm of table or post
@@ -277,6 +278,11 @@ class MpcSession(Session):
                     self.offset += 0.4 * error
                     size = np.linalg.norm(self.offset)
                     self.offset *= min(1.0, OFFSET_MAX / max(size, 1e-9))
+                    # sag pulls down. A fingertip held above its command is joint play in free air,
+                    # but near the table it rests on something: pushing harder there drops the
+                    # hand on the table once the jaws open
+                    if goal[2] - TABLE_Z < LOW:
+                        self.offset[2] = min(self.offset[2], 0.0)
                 turned_ok = abs(arm.cmd[4] - roll) < 0.02 and abs(arm.cmd[1:4].sum() - ph) < 0.02
                 if turned_ok and still >= 6 and (np.linalg.norm(error) < 0.001 or still > 18):
                     self.pitch = float(ph)

@@ -35,8 +35,24 @@ in the `shifted` twin (friction, grip force, motor lag, play and camera error ou
 2. Transfer is only settled on the arm: the same comparison there, 20 placements per teacher, order shuffled, user beside it.
 Tuning only on seeds 48800-48999.
 
-## Pilot (seeds 48800-48819)
-Pick: script 17/20, MPC 17/20. Place: 15/15 and 15/15. MPC slower (8.4 against 7.5 s, 10.4 against 6.6 s) and smoother (13 against 17, 7 against 15 rad/s^2).
+### Added before any test scene was run
+- Also reported, no gate: how hard the policy presses the table (`press_n`, share of runs over 20 N), since a real gripper motor pays for it; and
+  both teachers themselves on the same test scenes.
+- Interval: scenes are drawn again with replacement (10 000 times), each scene bringing both teachers' three policies with it. A place scene without a
+  start (the script did not get the thing up) is left out for both.
+- Time limits 16 s (pick) and 18 s (place), a little over the longest recording of either teacher.
+
+## Tuning (seeds 48800-48889)
+- Teachers, first version, 30 scenes: pick 29/30 both, place 28/28 script, 27/28 MPC.
+- First four policies (one per skill and teacher, 40 scenes): pick 31/40 script, 34/40 MPC; place 34/35 both. The MPC's policies pressed on the table
+  with up to 71 N, the script's with 0 to 1 N.
+- Cause, in the teacher: the MPC measures how far the fingertip is from its command and takes it out of the next goal. When the held thing already
+  stands on the table the fingertip stays above its command, the MPC took that for sag and went on lowering the command by 4 to 6 mm, and the
+  hand dropped on the table when the jaws opened (integral windup). Fixed: near the table that correction may only raise the command. In the first
+  439 recordings 41 % of the MPC's placements pressed with over 1 N and 13 % with over 20 N; after the fix, on 52 others, 21 % and 2 %.
+- All MPC data were recorded again after the fix and every policy trained again.
+- The first recording stopped at 959 of 960 episodes: simulators were not freed, a worker was killed for memory and the pool waited for it for ever.
+  Now memory is cleared per episode and a dead worker is an error.
 
 ## Also measured on the way: how wrong may the arm's height be? (pilot, cube, 6 scenes per step, seeds 48760-48765)
 Elbow off by up to 1 deg (2 mm at the fingertip): 6/6, no contact with the table. -2 deg (4.5 mm too low): 6/6, up to 20 N on the table. -3 to -4 deg:
