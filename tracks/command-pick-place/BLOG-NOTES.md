@@ -663,3 +663,7 @@ the other kind goes first. Still 6 actions, 15 N stop, exact outlines.
 **Slip on the way.** I named the new option `again`, which the settings class already had for something else. Python accepts that silently. The
 "unchanged" arm changed, and two old failures became successes. Only the replay of old scenes showed it. Development results so far (`simple:2`,
 scenes picked because set aside had failed there) say nothing about the rate.
+
+**First launch crashed; nothing about the scripts was seen.** Seed 67194 has no layout that fits, and one such scene stopped the study and threw away
+the finished work. Now an impossible scene is left out of every arm, chunks are saved as they finish, and a restart continues. All
+layouts checked beforehand: 199 of 200 exist, so n = 199. Arms, gates and seeds are unchanged.

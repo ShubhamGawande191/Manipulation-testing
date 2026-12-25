@@ -12,7 +12,7 @@ import argparse
 import gc
 import json
 from collections import Counter
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
@@ -1103,7 +1103,12 @@ def chunk(job):
         rows = []
         for s in seeds:
             b = Bench(cfg, s)
-            rows.append(b.run(s))
+            try:
+                rows.append(b.run(s))
+            except RuntimeError as e:
+                if "no layout" not in str(e):
+                    raise
+                rows.append(None)  # the scene cannot be laid out, whatever the arm: see study
             for r in (b.renderer, b.eyes):
                 if r:
                     r.close()
@@ -1122,15 +1127,26 @@ def study(arms, n, seed, workers, out):
         for c in arms.values()
         for i in range(0, n, step)
     ]
-    parts = []
+    parts = [None] * len(jobs)
+    if out and Path(f"{out}.partial").exists():  # go on after a crash
+        for line in Path(f"{out}.partial").read_text().splitlines():
+            i, job, part = json.loads(line)
+            if job == str(jobs[i]):
+                parts[i] = part
     with ProcessPoolExecutor(workers) as ex:
-        for part in ex.map(chunk, jobs):
-            parts.append(part)
-            if out:  # a crash later on must not lose finished episodes
+        todo = {ex.submit(chunk, j): i for i, j in enumerate(jobs) if parts[i] is None}
+        for done in as_completed(todo):  # saved as they finish: a crash loses nothing else
+            i = todo[done]
+            parts[i] = done.result()
+            if out:
                 with open(f"{out}.partial", "a") as f:
-                    f.write(json.dumps([len(parts), str(jobs[len(parts) - 1][0]), part]) + "\n")
+                    f.write(json.dumps([i, str(jobs[i]), parts[i]]) + "\n")
     k = len(parts) // len(arms)
     res = {a: sum(parts[i * k : (i + 1) * k], []) for i, a in enumerate(arms)}
+    keep = [i for i in range(n) if all(v[i] for v in res.values())]
+    if len(keep) < n:
+        print("no layout, left out of every arm:", [seed + i for i in range(n) if i not in keep])
+        res, n = {a: [v[i] for i in keep] for a, v in res.items()}, len(keep)
     if out:
         Path(out).write_text(json.dumps(res))
     first = np.array([r["end"] == "placed" for r in next(iter(res.values()))])
