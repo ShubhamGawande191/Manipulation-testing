@@ -1,4 +1,5 @@
-"""Issue 012: pick with a camera that is wrong, by feel. Every way gets the same scenes.
+"""Issue 012: pick with a camera that is wrong. One try against four, and jaws fully open from the
+first try on (`--first wide`), on the same scenes.
 
     MUJOCO_GL=egl uv run python tracks/agent-teleop/feel.py --start 48900 --n 20 --off 10
 
@@ -22,7 +23,7 @@ from robot_manipulator.sim.objects import HELD_OUT, TRAIN, thing
 def episode(job):
     import gc
 
-    seed, how, mover, twin, off = job
+    seed, tries, first, mover, twin, off = job
     gc.collect()
     families = TRAIN + HELD_OUT
     family = families[np.random.default_rng([seed, 5]).integers(10)]
@@ -34,24 +35,22 @@ def episode(job):
     scene.env.model.vis.quality.shadowsize = 0
     s = (MpcSession if mover == "mpc" else Session)(scene)
     pts, height = outline(scene)
-    miss = scene.env.cube()[:2] - scene.env.cube_est[:2]  # what the hand should find out
-    tries = 1 if how == "once" else 4
     try:
-        said, _, where = pick(s, pts, height, tries, "belief" if how == "once" else how)
-        ok, guess = held_up(scene), where.middle
+        said, _ = pick(s, pts, height, tries, first == "wide")
+        ok = held_up(scene)
     except (RuntimeError, ValueError) as exc:
-        said, ok, guess = f"error: {exc}", False, np.zeros(2)
-    return dict(seed=seed, how=how, mover=mover, twin=twin, off=off, said=said, success=bool(ok),
-                thing=scene.env.thing.name, seconds=s.ticks / HZ, press_n=float(scene.press),
-                miss_mm=1e3 * float(np.linalg.norm(miss)),
-                left_mm=1e3 * float(np.linalg.norm(miss - guess)))  # fmt: skip
+        said, ok = f"error: {exc}", False
+    return dict(seed=seed, tries=tries, first=first, mover=mover, twin=twin, off=off, said=said,
+                success=bool(ok), thing=scene.env.thing.name, seconds=s.ticks / HZ,
+                press_n=float(scene.press))  # fmt: skip
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--start", type=int, required=True)
     p.add_argument("--n", type=int, default=20)
-    p.add_argument("--how", nargs="+", default=["once", "same", "wide", "sides", "blind", "belief"])
+    p.add_argument("--tries", type=int, nargs="+", default=[1, 4])
+    p.add_argument("--first", nargs="+", default=["fitted"], choices=["fitted", "wide"])
     p.add_argument("--mover", nargs="+", default=["mpc"])
     p.add_argument("--twin", default="shifted")
     p.add_argument("--off", type=float, default=10)
@@ -59,19 +58,18 @@ def main():
     p.add_argument("--out")
     a = p.parse_args()
     seeds = range(a.start, a.start + a.n)
-    jobs = [(s, h, m, a.twin, a.off) for s in seeds for m in a.mover for h in a.how]
+    ways = [(h, f, m) for m in a.mover for f in a.first for h in a.tries]
+    jobs = [(s, *w, a.twin, a.off) for s in seeds for w in ways]
     rows = spread(episode, jobs, a.workers)
     if a.out:
         with open(a.out, "w") as f:
             json.dump(rows, f)
-    for m in a.mover:
-        for h in a.how:
-            v = [r for r in rows if r["how"] == h and r["mover"] == m]
-            t = {k: round(float(np.median([r[k] for r in v])), 1)
-                 for k in ("seconds", "miss_mm", "left_mm")}  # fmt: skip
-            print(m, h.ljust(6), fmt_rate(sum(r["success"] for r in v), len(v)), t,
-                  "press>5N", sum(r["press_n"] > 5 for r in v),
-                  dict(Counter(r["said"][:30] for r in v if not r["success"])))  # fmt: skip
+    for w in ways:
+        v = [r for r in rows if (r["tries"], r["first"], r["mover"]) == w]
+        ok, t = sum(r["success"] for r in v), np.median([r["seconds"] for r in v])
+        why = dict(Counter(r["said"][:30] for r in v if not r["success"]))
+        hard = sum(r["press_n"] > 5 for r in v)
+        print(*w, fmt_rate(ok, len(v)), f"{t:.1f} s, press > 5 N: {hard}", why)
 
 
 if __name__ == "__main__":

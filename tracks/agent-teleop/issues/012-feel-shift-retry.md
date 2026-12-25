@@ -40,3 +40,14 @@ Without gate: the script as mover, seconds, what is left of the camera error.
   with the thing 7 mm up. Issue 011 called false alarms from slow motors a wrong guess: that holds on the way down only. The limit stays, because it bounds
   the push; a stopped lift goes on from where it is, twice at most, and "picked" needs 40 mm of lift.
 - A move of 3 mm that also turns 60 deg never began to turn: progress was counted in mm, and joint play hid them. Such moves now go by the clock.
+
+## Added after the first test: a hole in it (written before the second run)
+The guesses open the jaws fully (70 mm) on every retry, `same` and `sides` kept the width of the first try. Gate 2 may have measured wide jaws, not guesses.
+Second test on new scenes 83400-83599, same twin and camera error, code of the first test plus one more way:
+`wide` (same spot, jaws fully open), `widesides` (left, then right, then across, jaws fully open), `blind` (guesses).
+5. The guesses stay only if `blind` beats the better of the two, 95 % interval of the paired difference above 0. Otherwise the simpler way replaces them.
+
+## Third test (written before it ran): why not open wide at once?
+New scenes 83600-83799, simple version (same spot, jaws fully open from the second try on). One or four tries, jaws at first fitted to the thing (its width + 26 mm) or fully open.
+6. If fully open at first with one try is no worse than fitted with four (interval above -3 points), the retry is not what helps, the opening is.
+Fully open costs room: in clutter it touches the neighbours, and no scene here has any. So the fitted first try stays the default unless there is nothing beside the thing.

@@ -338,7 +338,6 @@ class MpcSession(Session):
                 self._tick(np.r_[begin[:5] + (i + 1) / TICKS * (plan[0] - begin[:5]), begin[5]])
                 told.append(arm.tip(arm.cmd))
                 if self._behind(told) - lag0 > LAG_STOP:
-                    self.strain = arm.q.copy(), arm.q[:5] - arm.cmd[:5]
                     self._hold(np.r_[arm.q[:5], arm.cmd[5]])  # let go of the strain
                     self.pitch = float(arm.cmd[1:4].sum())
                     return "resistance"
