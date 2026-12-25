@@ -13,6 +13,7 @@ the terminal and which keeps all its checks; nothing here opens a port or turns 
     {"do": "move", "x": 220, "y": 30, "z": 60}      fingertip, mm, z above the table
          or "by": [dx, dy, dz]; optional "turn" (jaw closing direction, deg), "pitch" (deg,
          90 = down), "speed" (mm/s)
+         Without "turn" the wrist joint keeps still, so the jaws swing round with the base.
     {"do": "grip", "width": 40}                     or "close": true
     {"do": "done"}                                  ends the episode; the twin has a judge, on the
          real arm the operator says {"do": "done", "ok": true or false}
@@ -54,6 +55,24 @@ FRAME_EVERY = 5  # control ticks per picture while moving
 GOAL = "Pick up the black cube and put it down on the ring marked 2."
 
 
+class OffsetServos:
+    """A backend whose encoders are a little off, as after a hand calibration: the servo drives what
+    it reads to the command, so the joint itself ends up ``bias`` away."""
+
+    def __init__(self, backend, bias):
+        self._backend, self._bias = backend, bias
+
+    def __getattr__(self, name):
+        return getattr(self._backend, name)
+
+    def read(self):
+        state = self._backend.read()
+        return {**state, "q": state["q"] + self._bias}
+
+    def command(self, q):
+        return self._backend.command(np.asarray(q) - self._bias)
+
+
 class SimScene:
     """The cube twin (`sim.envs.cube_place`) with its motor, friction and camera errors."""
 
@@ -63,16 +82,24 @@ class SimScene:
         self.env = make_env("train", seed)
         # What a study makes wrong without telling the driver: friction and grip_force ranges as in
         # CubeDR, camera_mm = the workspace camera was nudged sideways, bump_mm = someone pushes the
-        # cube once, the first time the fingertip comes down to it.
+        # cube once, the first time the fingertip comes down to it, wrist_mm = the wrist camera was
+        # knocked sideways, in its picture's right and up directions.
         fault = dict(fault or {})
         shift = 1e-3 * np.array(fault.pop("camera_mm", (0.0, 0.0)))
         self.bump = 1e-3 * np.array(fault.pop("bump_mm", (0.0, 0.0)))
+        knock = 1e-3 * np.array(fault.pop("wrist_mm", (0.0, 0.0)))
         self.env.dr = replace(self.env.dr, **fault)
         self.env.reset(seed=seed)
+        shift = shift - self.env.shared  # plus this scene's ordinary calibration error
         self.env.model.cam_pos[self.env.model.camera("workspace_cam").id][:2] += shift
+        wrist = self.env.model.camera("wrist_cam").id
+        axes = np.zeros(9)
+        mujoco.mju_quat2Mat(axes, self.env.model.cam_quat[wrist])
+        self.env.model.cam_pos[wrist] += axes.reshape(3, 3)[:, :2] @ knock
         self.cam = WorkspaceCamera.from_config()
         self.place_px = self.cam.project([[*(self.env.place - shift), TABLE_Z]])[0]
-        self.arm = RigArm(live=False, backend=self.env.be, max_vel=max_vel)
+        servos = OffsetServos(self.env.be, self.env._bias_q)
+        self.arm = RigArm(live=False, backend=servos, max_vel=max_vel)
         self.top, self._wrist = self.env.cube()[2], None
 
     def pictures(self) -> dict:

@@ -4,6 +4,13 @@ Dated entries: what we tried, what came out (with n and intervals), what was wro
 decided what we did. This is the raw material for the blog posts; the runbook holds the procedures,
 `.colony/tasks.yaml` holds what's next. Negative results and our own mistakes go in here too.
 
+## 2026-12-24 (which camera has moved?)
+
+Two cameras that disagree cannot settle it alone. Turning the wrist can: a workspace camera error stays fixed to the table, a wrist camera
+error turns with the gripper. 58 of 60 in the twin (agent-teleop issue 005). Found on the way: the /teleop twin had perfect calibration
+although the notes said otherwise; fixed and rerun (issue 003). Lesson: results that are too clean are a reason to look for what is missing.
+Security: `_tools/audit.py` lists known holes in uv.lock; Dependabot only reads the default branch, which is not the one we use.
+
 ## 2026-12-24 (does memory help the agent?)
 
 Camera secretly 28 mm off, twin. Scripted rule 1 of 40; agents without notes 6 of 6; right notes save 2 to 11 of about 15 commands

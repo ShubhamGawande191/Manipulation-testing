@@ -58,7 +58,7 @@ Added after the 18 agent runs, before this check: is the note only a number? The
 - Cost: about 100 000 tokens and 1 to 13 minutes per cube (the slow ones on an overloaded machine).
 - The slippery cube is not solved (36 of 40; 8 of 8 in tuning looked perfect). Agents were not tried on it.
 
-Limits: one kind of agent, one fault, two note writers, n = 6, simulated pictures. The agents were told that setups have errors and to trust
+Limits: the twin had no other calibration error (found later, see the correction in issue 003); one kind of agent, one fault, two note writers, n = 6, simulated pictures. The agents were told that setups have errors and to trust
 what they see, so harm from old notes may be larger without that line. Smaller placing error with right notes (5 of 6 scenes) was not a gate.
 
 To fix in the controls: the jaw direction changes during a move when `turn` is left out (five drivers were surprised by it).
