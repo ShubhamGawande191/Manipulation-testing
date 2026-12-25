@@ -308,6 +308,7 @@ class CubePlaceEnv(gym.Env):
         a = self._qa
         d.qpos[a : a + 3] = [*cube, TABLE_Z + self.side / 2]
         d.qpos[a + 3 : a + 7] = [np.cos(yaw / 2), 0, 0, np.sin(yaw / 2)]
+        self.first = d.qpos[a : a + 7].copy()  # tall things are knocked over from here by the arm
         from robot_manipulator.sim.model import apply_joint_couplings
 
         apply_joint_couplings(self.model, d)

@@ -20,12 +20,11 @@ from pathlib import Path
 
 import numpy as np
 
-from robot_manipulator.assistant.grips import different, grips
+from robot_manipulator.assistant.grips import different, grips, upright
 from robot_manipulator.assistant.mpc import MpcSession
 from robot_manipulator.assistant.teleop import GAP, Session, SimScene, X, Y
 from robot_manipulator.eval.stats import fmt_rate
 from robot_manipulator.rig.arm import GRIP_OPEN
-from robot_manipulator.rig.scripted import PITCHES, roll_for
 from robot_manipulator.sim.envs.cube_place import PAN_X, TABLE_Z
 from robot_manipulator.sim.objects import HELD_OUT, TRAIN, corners, thing
 
@@ -61,19 +60,6 @@ def outline(scene):
 def grip_height(height):
     """Fingertip height above the table (mm): a little under the middle, never far up."""
     return float(np.clip(420 * height, 5, 14))
-
-
-def upright(arm, xy, turn, high, low):
-    """Steepest pitch (deg) that reaches both heights (mm) with the jaws closing along ``turn``.
-    A leaning hand touches the table with one finger before the other."""
-    for ph in PITCHES:
-        ends = [np.r_[xy, TABLE_Z + z / 1e3] for z in (high, low)]
-        roll = roll_for(arm, ends[1], ph, turn)
-        if roll is not None and all(
-            arm.ik.solve(p, ph, roll, margin=0.05) is not None for p in ends
-        ):
-            return float(np.degrees(ph))
-    return None
 
 
 def go(s, xy, z, **more):
@@ -119,11 +105,15 @@ def place(s, goal, at, middle, pan, height):
     return "placed"
 
 
-def spread(work, jobs, workers):
-    """``work`` over all jobs. Unlike multiprocessing.Pool, stops with an error if a worker dies."""
-    ctx = get_context("spawn")
-    with ProcessPoolExecutor(workers, mp_context=ctx, max_tasks_per_child=40) as pool:
-        return list(pool.map(work, jobs))
+def spread(work, jobs, workers, batch=40):
+    """``work`` over all jobs. Unlike multiprocessing.Pool, stops with an error if a worker dies.
+    New processes for every batch keep memory low; `max_tasks_per_child` would do that too, but
+    Python 3.12 can hang for ever when it replaces a worker."""
+    ctx, out = get_context("spawn"), []
+    for i in range(0, len(jobs), batch * workers):
+        with ProcessPoolExecutor(workers, mp_context=ctx) as pool:
+            out += pool.map(work, jobs[i : i + batch * workers])
+    return out
 
 
 def scene_for(seed, families, twin="train"):

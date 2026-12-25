@@ -6,6 +6,9 @@ pair of pads over the outline and prefer flat edges, near the middle, not too wi
 
 import numpy as np
 
+from robot_manipulator.rig.scripted import PITCHES, roll_for
+from robot_manipulator.sim.envs.cube_place import TABLE_Z
+
 PAD = 0.024  # m, fingertip width and a little margin
 OPEN = 0.056  # m, widest thing worth trying
 
@@ -46,3 +49,22 @@ def different(found: list[tuple], n: int = 4) -> list[tuple]:
         if len(kept) == n:
             break
     return kept
+
+
+def upright(arm, xy, turn, high, low, goal=None):
+    """Steepest pitch (deg) that reaches both heights (mm) with the jaws closing along ``turn``.
+    A leaning hand touches the table with one finger before the other. ``goal`` (xy): prefer one
+    that also reaches there, because a thing put down at another pitch lands on its edge."""
+
+    def reach(xy, ph, roll):
+        ends = [np.r_[xy, TABLE_Z + z / 1e3] for z in (high, low)]
+        return all(arm.ik.solve(p, ph, roll, margin=0.05) is not None for p in ends)
+
+    found = []
+    for ph in PITCHES:
+        roll = roll_for(arm, np.r_[xy, TABLE_Z + low / 1e3], ph, turn)
+        if roll is not None and reach(xy, ph, roll):
+            if goal is None or reach(goal, ph, roll):
+                return float(np.degrees(ph))
+            found.append(float(np.degrees(ph)))
+    return found[0] if found else None

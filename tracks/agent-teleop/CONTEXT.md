@@ -2,7 +2,7 @@
 track: agent-teleop
 status: draft
 stage: 03_sim-experiment
-updated: 2026-12-24
+updated: 2026-12-25
 ---
 # agent-teleop - an agent picks the strategy, tries it in the twin, and a fast controller does it
 
@@ -21,6 +21,9 @@ Which camera moved, by turning the wrist: `camera_check.py`, `issues/005-which-c
 
 Planned motion instead of waypoints (twin only): `robot-assistant --teleop --mpc`, `issues/006-mpc-mover.md`.
 Targets that move while the arm moves (twin only): looking again helps, planning does not. `moving_targets.py`, `issues/007-moving-targets.md`.
+Things that somebody moves, takes away or wants elsewhere: a chain of small skills that looks again after each (`chain.py`, `reactive.py`,
+`issues/009-reactive-pick-and-place.md`). How hard to squeeze and what not to touch: `issues/010-handle-with-care.md`.
+Then: handing it over to a person (after pick and place holds on the real arm).
 
 ## Parts (the longer plan)
 1. **Strategist** (slow, seconds): gets the photo and the outlines found in it, names a skill from a fixed list and its

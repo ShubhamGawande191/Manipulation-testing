@@ -1,0 +1,40 @@
+---
+id: agent-teleop/009
+status: open
+opened: 2026-12-25
+---
+# Pick this, place it here, while somebody moves things: does a chain of small skills with checks do it?
+
+User, 2026-12-25: more kinds of objects; if they move the object the arm should still pick it up; pick and place is the first milestone, handing
+it over comes after. End to end or a behaviour-tree-like chain of small policies: left to the agent.
+
+## Choice: a small chain, skills replaceable
+`src/robot_manipulator/assistant/chain.py`. No memory of "step 3 of 5": after every skill it looks and takes the skill that fits (in the jaws -> place; not
+at the goal -> pick; at the goal -> done), and a guard breaks a running skill off when its reason has gone. A skill is a script now, the MPC or a
+learned policy later (issue 008). Reasons: pick and place data stay useful on their own; a failure has a name; limits stay in ordinary code.
+
+## What others found (read 2026-12-25)
+- LIBERO-MAX (arXiv 2609.36518; abstract and limitations read): something changes in the middle of the task. All 14 end-to-end policies lose 11 to 26 points, and
+  asking the policy more often does not close the gap. Simulation only, one change per run.
+- CALVIN-MAX (arXiv 2611.31868; abstract and limitations read): ten policies lose 4 to 10 points on the step concerned. Simulation only.
+- Gap: neither has a chain with checks as a baseline.
+
+## Set-up (`tracks/agent-teleop/reactive.py`)
+Objects: the ten families of issue 008 and four wider ones: tall (to 13 cm), flat (from 5 mm), ring, and 47 scans of real household things (Google Scanned
+Objects, CC-BY 4.0). Camera 10 times a second, 0.1 s late, with the scene's error; it does not see the thing while the arm hides over 40 % of it.
+A person takes the thing for 0.8 s and puts it down elsewhere, at one of three moments (`approach`, `descend`, `snatch` = out of the jaws), or points
+at another place while it is carried (`goal`). Drivers with the same skills: `once` (looks once), `again` (looks after every skill), `watch` (also
+breaks a running skill off).
+
+Hypothesis: `watch` keeps its success under every event. Strongest alternative: looking again after each skill is enough, and watching only saves time.
+
+## Gates (written before the test scenes ran)
+Scenes 78000-78029, all 14 families, each event with each driver.
+1. Reactive: `watch` with an event loses at most 10 points against `watch` without one, pooled over the four events.
+2. `watch` earns its place over `again` only with more success (paired over scenes, 95 % interval excludes 0) or at least 5 s less (median, scenes both win).
+3. Milestone "pick this, place it here" in the twin: at least 90 % without an event. Real arm: not claimed.
+Tuning only on seeds 48900-48999.
+
+## Limits of this test
+The person never touches the arm and the twin has no hand in it. On the bench rule 1 (AGENTS.md) still says torque off while the scene changes, so moving the
+object by hand while the arm runs is not allowed yet. That is the user's decision, and needs a hand check and a speed limit first.

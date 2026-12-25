@@ -3,20 +3,32 @@
 `TRAIN` families are for collecting data, `HELD_OUT` families only for testing, so "works on new
 objects" can mean a new kind of thing and not only a new size. Every object can stand on the table,
 has somewhere a grip narrower than 44 mm and is made of plain MuJoCo geoms (or one convex mesh).
+
+`WIDER` families go up to what the gripper can do at all (54 mm wide, 13 cm tall, 5 mm flat). One of
+them, "scan", is real household things: Google Scanned Objects (CC-BY 4.0, Downs et al. 2022).
+
+    cd third_party && git clone --depth 1 https://github.com/kevinzakka/mujoco_scanned_objects
+
+`config/scans.txt` names those that fit, one of each kind (many are the same box in other colours).
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 
 import mujoco
 import numpy as np
+from scipy.spatial import ConvexHull, QhullError
+
+from robot_manipulator.profile import REPO
 
 G = mujoco.mjtGeom
 TRAIN = ("block", "can", "pebble", "stick", "pile")
 HELD_OUT = ("gem", "hammer", "mug", "bottle", "letter")
+WIDER = ("tall", "flat", "ring", "scan")
 WIDEST = 0.044  # m, narrowest side at most this
+SCANS, SCAN_LIST = REPO / "third_party" / "mujoco_scanned_objects", REPO / "config" / "scans.txt"
 
 
 @dataclass(frozen=True)
@@ -26,10 +38,19 @@ class Thing:
     mass: float
     rgba: tuple
     verts: tuple = ()  # corners of a convex mesh, instead of parts
+    scan: str = ""  # name of a scanned thing, instead of parts
     rest: float = 0.0  # height of its origin when it stands on the table (m)
 
     def add_to(self, spec, body, **contact):
         """Put its geoms on ``body``. The first one is called "cube", as in the cube twin."""
+        if self.scan:
+            pieces = scan(self.scan)
+            share = np.array([v for _, v in pieces]) / sum(v for _, v in pieces)
+            for i, ((p, _), w) in enumerate(zip(pieces, share)):
+                spec.add_mesh(name=f"thing{i}", uservert=p.ravel())
+                body.add_geom(name=f"cube{i}" if i else "cube", type=G.mjGEOM_MESH, rgba=self.rgba,
+                              meshname=f"thing{i}", mass=self.mass * w, **contact)  # fmt: skip
+            return
         if self.verts:
             spec.add_mesh(name="thing", uservert=np.ravel(self.verts))
             body.add_geom(name="cube", type=G.mjGEOM_MESH, meshname="thing", mass=self.mass,
@@ -41,6 +62,28 @@ class Thing:
                 name=f"cube{i}" if i else "cube", type=kind, pos=at, quat=quat, rgba=self.rgba,
                 size=[*size, 0, 0][:3], mass=self.mass * share[i] / share.sum(), **contact,
             )  # fmt: skip
+
+
+@lru_cache(maxsize=16)
+def scan(name: str) -> list[tuple]:
+    """Convex pieces of a scanned thing, middle at the origin: (corners in m, volume)."""
+    files = sorted((SCANS / "models" / name).glob("model_collision_*.obj"))
+    if not files:
+        raise FileNotFoundError(f"No scan {name} in {SCANS}: see the top of {__name__}.")
+    raw = [
+        np.array([w.split()[1:4] for w in f.read_text().splitlines() if w[:2] == "v "], float)
+        for f in files
+    ]
+    every = np.vstack(raw)
+    middle, out = (every.min(0) + every.max(0)) / 2, []
+    for p in raw:
+        try:
+            hull = ConvexHull(p)
+        except QhullError:  # a sliver without volume
+            continue
+        if hull.volume > 1e-9:
+            out.append((p[hull.vertices] - middle, hull.volume))
+    return out
 
 
 def _volume(kind, s):
@@ -114,6 +157,27 @@ def _draw(family: str, r):
             bar,
             *(_part(box, s, a if y == 0 else y / 1.5, h, at=(x, y / 1.5, 0)) for x, y in up),
         ]
+    if family == "tall":  # bottles, boxes and tins that reach up to the palm
+        h = u(0.03, 0.055)
+        if r.random() < 0.5:
+            s, neck = u(0.012, 0.026), u(0.006, 0.012)
+            top = _part(can, neck, 0.01, at=(0, 0, h + 0.009))
+            return [_part(can, s, h), *([top] if r.random() < 0.5 else [])]
+        half = u(0.009, 0.026)
+        return [_part(box, u(half, 0.05), half, h)]
+    if family == "flat":  # cards, erasers, coins
+        h = u(0.0025, 0.0055)
+        if r.random() < 0.3:
+            return [_part(can, u(0.011, 0.025), h)]
+        half = u(0.007, 0.026)
+        return [_part(box, u(half, 0.045), half, h)]
+    if family == "ring":  # a roll of tape: twelve blocks around a hole
+        s, thick, h = u(0.016, 0.026), u(0.003, 0.007), u(0.006, 0.015)
+        mid, out = s - thick / 2, []
+        for a in np.arange(12) * np.pi / 6:
+            at = (mid * np.cos(a), mid * np.sin(a), 0)
+            out.append(_part(box, thick / 2, mid * 0.268 + 0.001, h, at=at, quat=_turned(a)))
+        return out
     raise ValueError(f"Unknown family {family}.")
 
 
@@ -149,7 +213,7 @@ def corners(m, d, body) -> np.ndarray:
     return np.vstack(out)
 
 
-def _stands(thing: Thing):
+def _stands(thing: Thing, wider=False):
     """Height of its origin when it stands, or None: it tips over when nudged by 3 degrees, or is
     too large or too small for this gripper."""
     spec = mujoco.MjSpec()
@@ -164,7 +228,12 @@ def _stands(thing: Thing):
     p = corners(m, d, 1) - d.qpos[:3]
     t = np.radians(np.arange(0, 180, 5))
     wide = np.ptp(p[:, :2] @ np.array([np.cos(t), np.sin(t)]), axis=0)
-    if not (wide.min() < WIDEST and 0.02 < wide.max() < 0.09 and 0.011 < np.ptp(p[:, 2]) < 0.06):
+    high = np.ptp(p[:, 2])
+    if wider:
+        fits = wide.min() < 0.054 and 0.02 < wide.max() < 0.16 and 0.005 <= high < 0.13
+    else:
+        fits = wide.min() < WIDEST and 0.02 < wide.max() < 0.09 and 0.011 < high < 0.06
+    if not fits:
         return None
     rest = -p[:, 2].min()
     for a in np.radians([37, 127, 217, 307]):
@@ -181,14 +250,23 @@ def _stands(thing: Thing):
 @lru_cache(maxsize=64)
 def thing(family: str, seed: int) -> Thing:
     """Object number ``seed`` of a family, always the same one."""
-    r = np.random.default_rng([seed, (TRAIN + HELD_OUT).index(family)])
+    r = np.random.default_rng([seed, (TRAIN + HELD_OUT + WIDER).index(family)])
+    if family == "scan":
+        names = SCAN_LIST.read_text().split()
+        name = names[seed % len(names)]
+        look = dict(mass=r.uniform(0.02, 0.12), rgba=(*r.uniform(0.03, 0.95, 3), 1.0))
+        made = Thing(name=f"scan-{name}", parts=(), scan=name, **look)
+        rest = _stands(made, wider=True)
+        if rest is None:
+            raise RuntimeError(f"{name} does not stand or fit: not for {SCAN_LIST.name}.")
+        return replace(made, rest=rest)
     for _ in range(400):
         shape = _draw(family, r)
         mesh = isinstance(shape, np.ndarray)
         rgba = (*r.uniform(0.03, 0.95, 3), 1.0)
         made = dict(name=f"{family}-{seed}", mass=r.uniform(0.01, 0.06), rgba=rgba)
         parts, verts = ((), tuple(map(tuple, shape))) if mesh else (tuple(shape), ())
-        rest = _stands(Thing(parts=parts, verts=verts, **made))
+        rest = _stands(Thing(parts=parts, verts=verts, **made), wider=family in WIDER)
         if rest is not None:
             return Thing(parts=parts, verts=verts, rest=rest, **made)
     raise RuntimeError(f"No {family} stands and fits the gripper, seed {seed}.")
