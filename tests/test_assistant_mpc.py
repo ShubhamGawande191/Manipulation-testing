@@ -89,3 +89,26 @@ def test_chase_puts_the_cube_on_a_point_that_moves(plan):
     s.command({"do": "move", "by": [0, 0, 60]})
     out = s.command({"do": "done"})
     assert out["success"] and out["error_mm"] < 12, out
+
+
+@pytest.mark.parametrize("cap", [1.0, 0.1])
+def test_chase_stops_following_what_it_has_grasped(cap):
+    speed = 20 * cap
+    s = MpcSession(SimScene(48741, cap, fault={"slide": "cube", "slide_speed": speed}))
+    env, ticks, tick = s.scene.env, [0], s._tick
+
+    def counted(q):
+        tick(q)
+        ticks[0] += 1
+
+    s._tick = counted
+    s.command({"do": "aside"})
+    s.command({"do": "grip", "width": 50})
+    x, y = 1e3 * env.cube()[:2]
+    for turn in np.degrees(env.yaw_est) + [0, 90]:
+        if s.command({"do": "move", "x": x, "y": y, "z": 60, "turn": turn})["result"] == "arrived":
+            break
+    # the target is where the cube is now, so it goes wherever the hand takes it
+    s.chase(lambda t: env.cube()[:2].copy(), lambda: ticks[0] / 50, 0.01, 0.0)
+    assert abs(env.cube()[2] - env.side / 2 + 0.0275) < 0.01  # still on the table
+    assert s.command({"do": "move", "by": [0, 0, 60]})["jaw_gap_mm"] > 12

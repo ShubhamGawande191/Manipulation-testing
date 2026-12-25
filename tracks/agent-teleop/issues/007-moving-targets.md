@@ -26,3 +26,8 @@ Hypothesis: 2 and 3 beat 1. Strongest objection to the MPC: 2 does as well, so w
   the joint speed it needed to follow, and one hand-set number may cure that (the lesson of issue 006).
 
 Tuning only on seeds 48700-48799.
+
+## Second attempt at "this" moves (written before it ran, 2026-12-25)
+The first run (76100-76139) failed: `servo` and `mpc` 0 of 40. A change made after the last practice run on this case kept the chase going until the
+gripper reached "closed", which lies outside the joint limit, so the arm followed the cube in its own hand. Fixed, with a test. Same gate and
+movers, new seeds 76300-76339. Both runs are reported.

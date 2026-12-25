@@ -293,6 +293,8 @@ class MpcSession(Session):
         sends the next point straight through inverse kinematics instead: what is left when the
         planner is taken away."""
         arm, ph, roll = self.arm, self.pitch, float(self.arm.cmd[4])
+        grip = float(np.clip(grip, arm.lo[5], arm.hi[5]))
+        closing = grip > arm.cmd[5]
         last, guess = np.zeros(5), np.tile(arm.cmd[:5], (N, 1))
         told = deque([arm.tip(arm.cmd)], maxlen=int(HZ * DELAY))
         lag0, begun, down, shut, height = self._behind(told), now(), False, 0, high
@@ -343,8 +345,11 @@ class MpcSession(Session):
                 if self._behind(told) - lag0 > LAG_STOP:
                     self._hold(np.r_[arm.q[:5], arm.cmd[5]])
                     return "resistance"
-            if shut >= 3 and abs(arm.cmd[5] - grip) < 0.02:  # closed on it, or let go
-                for _ in range(25):
+            # Letting go: follow until the fingers are open. Closing: stop after 0.24 s, because
+            # then the target moves with the hand, and following it would never end.
+            if shut >= 3 and (closing or abs(arm.cmd[5] - grip) < 0.02):
+                wait = int(abs(arm.cmd[5] - grip) / (4 * arm.step_max)) + 25
+                for _ in range(wait):
                     self._tick(np.r_[arm.cmd[:5], grip])
                 return "arrived"
             last = arm.cmd[:5] - begin[:5]
