@@ -171,29 +171,39 @@ EXACT = replace(CubeDR(), bias_std=0.0, det_std=0.0, yaw_std_deg=0.0)
 class CubePlaceEnv(gym.Env):
     metadata = {"render_modes": ["rgb_array"]}
 
-    def __init__(self, dr: CubeDR | None = None, seed: int = 0, reward: str = "dense") -> None:
+    def __init__(
+        self, dr: CubeDR | None = None, seed: int = 0, reward: str = "dense", thing=None
+    ) -> None:
+        """``thing``: a `sim.objects.Thing` to use instead of the cube."""
         from robot_manipulator.harness.backend import SimBackend
         from robot_manipulator.ik.analytic import AnalyticIK
         from robot_manipulator.sim.model import ASSET_DIR, JOINTS, joint_ranges
 
-        self.dr, self.reward = dr or CubeDR(), reward
+        self.dr, self.reward, self.thing = dr or CubeDR(), reward, thing
         spec = mujoco.MjSpec.from_file(str(ASSET_DIR / "scene_bench.xml"))
         for g in spec.geoms:
             if g.name in ("column", "camera_arm"):
                 g.contype = g.conaffinity = 0
         b = spec.worldbody.add_body(name="cube", pos=[0.22, 0, 0.05])
         b.add_freejoint(name="cube_free")
-        b.add_geom(
-            name="cube",
-            type=mujoco.mjtGeom.mjGEOM_BOX,
-            size=[SIDE / 2] * 3,
-            rgba=[0.05, 0.05, 0.05, 1],
+        contact = dict(
             friction=[0.8, 0.005, 0.002],
             condim=6,
             priority=2,  # above the pads' 1, or MuJoCo ignores the cube's friction in the grip
             solref=[0.004, 1],
             solimp=[0.95, 0.99, 0.0005, 0.5, 2],
-        ).mass = 0.015
+        )
+        if thing is not None:
+            thing.add_to(spec, b, **contact)
+        else:
+            b.add_geom(
+                name="cube",
+                type=mujoco.mjtGeom.mjGEOM_BOX,
+                size=[SIDE / 2] * 3,
+                rgba=[0.05, 0.05, 0.05, 1],
+                mass=0.015,
+                **contact,
+            )
         # An obstacle for studies (`assistant.teleop.SimScene`), off and out of sight by default.
         # A mocap body: MuJoCo looks for contacts where a world geom was when the model was built.
         spec.worldbody.add_body(name="post", mocap=True, pos=[0, 0, -1]).add_geom(
@@ -216,6 +226,7 @@ class CubePlaceEnv(gym.Env):
         self.lo, self.hi = lo + 0.05, hi - 0.05
         m = self.model
         self._geom, self._body = m.geom("cube").id, m.body("cube").id
+        self._heavy = m.body_mass[self._body], m.body_inertia[self._body].copy()
         self._qa, self._da = m.joint("cube_free").qposadr[0], m.joint("cube_free").dofadr[0]
         fit = yaml.safe_load(FIT.read_text())["joints"]
         keys = ("kp_scale", "damping_scale", "frictionloss_scale", "armature_scale")
@@ -248,12 +259,19 @@ class CubePlaceEnv(gym.Env):
         m.dof_frictionloss[dof] *= scale[:, 2]
         m.dof_armature[dof] *= scale[:, 3]
         m.actuator_forcerange[act[5]] = self._force0 * force
-        self.side = side
-        m.geom_size[self._geom] = side / 2
-        m.geom_rbound[self._geom] = side / 2 * np.sqrt(3)
-        m.geom_friction[self._geom, 0] = fric
-        m.body_mass[self._body] = mass
-        m.body_inertia[self._body] = mass * side**2 / 6
+        if self.thing is not None:
+            self.side = 2 * self.thing.rest  # twice the height its origin has on the table
+            k = mass / np.mean(dr.mass) if dr.enabled else 1.0
+            m.geom_friction[m.geom_bodyid == self._body, 0] = fric
+            m.body_mass[self._body] = k * self._heavy[0]
+            m.body_inertia[self._body] = k * self._heavy[1]
+        else:
+            self.side = side
+            m.geom_size[self._geom] = side / 2
+            m.geom_rbound[self._geom] = side / 2 * np.sqrt(3)
+            m.geom_friction[self._geom, 0] = fric
+            m.body_mass[self._body] = mass
+            m.body_inertia[self._body] = mass * side**2 / 6
         mujoco.mj_setConst(m, self.data)
         self.be._play[:] = self._play * play
         self.be._delays = np.full(6, delay)
@@ -270,7 +288,8 @@ class CubePlaceEnv(gym.Env):
             place = np.array([r.uniform(*AREA_X), r.uniform(*AREA_Y)])
             if np.linalg.norm(cube - place) > MIN_MOVE:
                 break
-        yaw = r.uniform(-np.pi / 4, np.pi / 4)
+        turn = np.pi / 4 if self.thing is None else np.pi
+        yaw = r.uniform(-turn, turn)
         cube, place, yaw = o.get("cube", cube), o.get("place", place), o.get("yaw", yaw)
         self.be.reset(self.q_ready)
         self._physics()

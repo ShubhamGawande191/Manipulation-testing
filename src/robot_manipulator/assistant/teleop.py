@@ -76,22 +76,27 @@ class OffsetServos:
 class SimScene:
     """The cube twin (`sim.envs.cube_place`) with its motor, friction and camera errors."""
 
-    def __init__(self, seed: int = 0, max_vel: float = 1.0, fault: dict | None = None):
+    def __init__(
+        self, seed: int = 0, max_vel: float = 1.0, fault: dict | None = None, thing=None,
+        twin: str = "train",
+    ):  # fmt: skip
         from robot_manipulator.sim.train_cube import make_env
 
-        self.env = make_env("train", seed)
+        self.env = make_env(twin, seed, thing=thing)
         # What a study makes wrong without telling the driver: friction and grip_force ranges as in
         # CubeDR, camera_mm = the workspace camera was nudged sideways, bump_mm = someone pushes the
         # cube once, the first time the fingertip comes down to it, wrist_mm = the wrist camera was
         # knocked sideways, in its picture's right and up directions. post_mm: a fixed post halfway
         # between cube and ring, which are then at least so far apart. slide: "place" or "cube" goes
         # round in a circle (`slide_mm` radius, `slide_speed` mm/s) until the cube is let go, or
-        # until a finger touches it.
+        # until a finger touches it. elbow_deg: the elbow stands so far from where its encoder says
+        # (deg, on top of the ordinary calibration error), which is mostly a height error.
         fault = dict(fault or {})
         apart = 1e-3 * fault.pop("post_mm", 0.0)
         self.slide, self.clock = fault.pop("slide", None), 0
         radius = 1e-3 * fault.pop("slide_mm", 40.0)
         self._turn = 1e-3 * fault.pop("slide_speed", 20.0) / radius / HZ  # rad per tick
+        elbow = np.radians(fault.pop("elbow_deg", 0.0))
         shift = 1e-3 * np.array(fault.pop("camera_mm", (0.0, 0.0)))
         self.bump = 1e-3 * np.array(fault.pop("bump_mm", (0.0, 0.0)))
         knock = 1e-3 * np.array(fault.pop("wrist_mm", (0.0, 0.0)))
@@ -114,9 +119,10 @@ class SimScene:
         self.cam = WorkspaceCamera.from_config()
         self._shift = shift
         self.place_px = self.cam.project([[*(self.env.place - shift), TABLE_Z]])[0]
+        self.env._bias_q[2] += elbow
         servos = OffsetServos(self.env.be, self.env._bias_q)
         self.arm = RigArm(live=False, backend=servos, max_vel=max_vel)
-        self.top, self._wrist = self.env.cube()[2], None
+        self.top, self._wrist, self.press = self.env.cube()[2], None, 0.0
 
     def _stand_post(self, seed, apart, radius=0.01, height=0.07):
         rng, spots = np.random.default_rng([seed, 1]), np.zeros((2, 2))
@@ -148,6 +154,7 @@ class SimScene:
 
     def tick(self):
         self.top = max(self.top, self.env.cube()[2])
+        self.press = max(self.press, self._pressing())
         if self.slide:
             self._slide()
         if self.post and not self.touched:
@@ -158,6 +165,16 @@ class SimScene:
             away *= np.where(self.env.cube()[:2] + away > (0.29, 0.13), -1, 1)  # stay on the table
             self.env.data.qpos[a : a + 2] += away
             self.bump[:] = 0
+
+    def _pressing(self) -> float:
+        """Force of the arm on the table (N)."""
+        m, d, total, f = self.env.model, self.env.data, 0.0, np.zeros(6)
+        for i in range(d.ncon):
+            a, b = (m.geom_bodyid[g] for g in d.contact.geom[i])
+            if 0 in (a, b) and max(a, b) != m.body("cube").id:
+                mujoco.mj_contactForce(m, d, i, f)
+                total += f[0]
+        return total
 
     def _held(self) -> bool:
         m, d = self.env.model, self.env.data
@@ -193,6 +210,7 @@ class SimScene:
             error_mm=round(err, 1),
             released=not held,
             lifted_mm=round(1e3 * (self.top - rest), 1),
+            press_n=round(self.press, 1),
             **({"touched_post": self.touched} if self.post else {}),
         )
 
