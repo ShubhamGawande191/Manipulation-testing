@@ -250,6 +250,7 @@ class Cfg:
         None  # N on a neighbour at which the arm stops and backs off (ideal guard)
     )
     clear: str = ""  # touching neighbours: none | random | push | aside | coin | switch (clear.py)
+    budget: int = 6  # actions per episode in touching scenes: grip, push or set aside
     persist: bool = (
         False  # after a missed grip, clear another close neighbour before gripping again
     )

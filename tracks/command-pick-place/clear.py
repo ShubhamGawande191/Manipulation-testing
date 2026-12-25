@@ -9,7 +9,6 @@ nothing else does.
 import cv2
 import numpy as np
 
-BUDGET = 6  # actions per episode, whatever they are: grip, push or set aside
 FREE = 25.0  # flat_grips cost (mm) above which a finger would come down on something
 # closed gripper: half size along and across the push. Only its flat face pushes: the narrow sides
 # flare outward with height, press the object into the table and lock like a doorstop.
@@ -230,7 +229,7 @@ class Clear:
                    for q in (p[:, :2] for p in e["each"]))  # fmt: skip
 
     def work(self, e, row):
-        """Up to BUDGET actions, a new photo after each."""
+        """Up to `budget` actions, a new photo after each."""
         b, err, grips_tried = self.b, None, 0
         how = dict(
             push=self.scripted_push,
@@ -240,7 +239,7 @@ class Clear:
             switch=self.switch,
         )
         row["did"] = []
-        for step in range(BUDGET):
+        for step in range(b.cfg.budget):
             row["used"], done, err, self.last, before = step + 1, None, None, None, e
             try:
                 own = self.grips(e)
@@ -266,7 +265,7 @@ class Clear:
                 if done is None:
                     self.stopped = "push" if isinstance(self.last, tuple) else "lift"
             row["did"].append(done or "failed")
-            if step + 1 == BUDGET:
+            if step + 1 == b.cfg.budget:
                 break
             b.guard = False  # already above everything
             b.joints(np.r_[b.cmd[:5], -1.2])

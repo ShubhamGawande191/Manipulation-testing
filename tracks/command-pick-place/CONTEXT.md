@@ -57,4 +57,6 @@ whether learning (IL, then IL + RL) fixes that stage better than a fair scripted
    room. Real photos remain untested. Objects that need a strategy: `tracks/agent-teleop`.
 9. Done: `bench.py touching` (`clear.py`: neighbours flush against the target), n = 100. Success 98 % without neighbours, 42 % gripping straight in, 67 %
    with a scripted push, 77 % setting neighbours aside; one of the two rules works in 89 of 100 scenes. A 5 N instead of 15 N stop costs 26 points.
-   No training yet. Next: one rule that switches between push and set aside (is 89 real or luck?), then the same scenes from pixels.
+   No training yet. The 89 was mostly luck (step 10).
+10. Done: `bench.py both`, n = 199. A script that switches between push and set aside: 77 against 76 %, not kept as default. With 12 instead of 6 actions
+    (exploratory, same scenes): 91 against 87 %, 7 points under the ceiling. No training here. Next: the same scenes from pixels, 12 actions, new shapes.

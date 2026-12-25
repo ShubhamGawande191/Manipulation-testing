@@ -87,6 +87,10 @@ the grip, under the 15-point gate for training. Assumes 4 mm camera error; from 
 way down gives +18 points, a new photo after a miss +5.5. Retrying on the jaw encoder alone **lowers** it by 5.5: thin objects
 read as empty jaws and are let go.
 
+**Push or set aside? (track `command-pick-place`, simulation, n = 199 paired):** a script that chooses between them 77 %, set aside alone 76 %, a coin
+flip 73 %. Allowing 12 actions instead of 6 gives 91 and 87 % (exploratory). Lessons: a 21-point gap that seemed to call for learning was mostly an
+arbitrary turn limit, and "one of the two worked in 89 %" was mostly two tries at a chancy task.
+
 **Touching neighbours (track `command-pick-place`, simulation, n = 100 paired):** gripping straight in 42 %, scripted push 67 %, setting
 neighbours aside 77 %, no neighbours 98 %. Random pushes 29 %. Without a force limit the simulated arm pressed 36-61 N on neighbours and "succeeded"
 in 12 of 14; with a 15 N stop 3 of 14. Lessons: log contact force before believing a cluttered-scene success, and push with the flat

@@ -667,3 +667,37 @@ scenes picked because set aside had failed there) say nothing about the rate.
 **First launch crashed; nothing about the scripts was seen.** Seed 67194 has no layout that fits, and one such scene stopped the study and threw away
 the finished work. Now an impossible scene is left out of every arm, chunks are saved as they finish, and a restart continues. All
 layouts checked beforehand: 199 of 200 exist, so n = 199. Arms, gates and seeds are unchanged.
+
+### Result: the clever switch is not worth it; patience is
+
+n = 199 paired, `simple:3`, seeds 67000-67199, simulation only, exact outlines, 6 actions.
+
+| script | success |
+|---|---|
+| neighbours removed | 98 % [96-99] |
+| set aside | 76 % [69-81] |
+| set aside, clear again | 75 % [69-81] |
+| coin flip, clear again | 73 % [67-79] |
+| switch, clear again | 77 % [71-83] |
+
+- **Switch: failed its gate.** +2 points [-5, 8] over set aside (21 won, 18 lost), 8 asked. Set aside stays the default.
+- **Clearing again: no gain**, -1 [-5, 4]. My reading of the earlier failures (it grips too stubbornly) was a symptom, not the cause.
+- **Choosing well over a coin flip: not shown**, +4 [-2, 10], p = 0.27.
+- **"89 % if we pick the right tool" was mostly luck.** Here at least one of four scripts succeeded in 182 of 199 scenes although each manages about 75 %.
+  Several tries at a chancy task look like complementary skills. Hindsight-best is not a ceiling for a chooser.
+- **Room above the best script: passed as written**, 21 points [16, 27]. Taken alone this gate would have opened the door to training.
+
+**Why it did not (looked at after the result, so exploratory).** 40 of the switch's 45 failures had used all 6 actions, a number I had picked without a
+reason. Those scenes were replayed with 12 (the first six actions were identical in 77 of 77):
+
+| script | 6 actions | 12 actions | time per success, median / slowest tenth |
+|---|---|---|---|
+| set aside | 76 % | 87 % [82-91] | 66 / 135 s |
+| switch, clear again | 77 % | **91 %** [87-95] | 73 / 136 s |
+
+- Room above the switch with 12 actions: 7 points [3.5, 10.6], under the 15 asked. **No training on this scene.** Most of the "gap a policy could
+  fill" was my turn limit.
+- Switch against set aside with 12 actions: +4.5 [0, 9.5], p = 0.09. Not settled, and not a planned test.
+- Two of set aside's 22 rescues needed no extra action: the 15 N stop had hit while it was putting the target down, and only a later step let go.
+- Predictions: removed 98 (98) and set aside 75 (76) right; clear again 80 (75), coin 84 (73), switch 86 (77) all too hopeful.
+- For papers: ask how many actions the baseline was allowed, and whether more of them closes the gap.
