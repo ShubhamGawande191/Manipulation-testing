@@ -15,7 +15,6 @@ ordinary `Session` moves here; a learned policy can take the place of any of the
 
 import numpy as np
 
-from robot_manipulator.assistant.feel import rise
 from robot_manipulator.assistant.grips import different, grips, upright
 from robot_manipulator.assistant.teleop import GAP, HZ, X, Y
 from robot_manipulator.rig.arm import GRIP_OPEN
@@ -137,9 +136,7 @@ class Chain:
         ways = self.ways(outline, at0, high, low)
         k = self.failed % max(1, len(ways))  # never the same try twice in a row
         for _, t, at, width, pitch in ways[k:] + ways[:k]:
-            # after a grip that failed: all the room there is for being wrong (issue 012)
-            fitted = float(np.clip(1e3 * width + 26, 40, WIDE))
-            self.s.command({"do": "grip", "width": WIDE if self.failed else fitted})
+            self.s.command({"do": "grip", "width": float(np.clip(1e3 * width + 26, 40, WIDE))})
             r = self.go(at, high, turn=float(np.degrees(t)), pitch=pitch)
             if r == "arrived":
                 break
@@ -152,7 +149,7 @@ class Chain:
             return f"down: {r}"
         self.s.command({"do": "grip", "close": True})
         self.held = (at - at0, np.arctan2(at[1], at[0] - PAN_X), low)
-        rise(self.s, 60 if low < 100 else 40)
+        self.s.command({"do": "move", "by": [0, 0, 60 if low < 100 else 40]})
         if self.holding():
             self.failed = 0
             return "picked"

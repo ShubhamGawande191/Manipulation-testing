@@ -23,6 +23,8 @@ Planned motion instead of waypoints (twin only): `robot-assistant --teleop --mpc
 Targets that move while the arm moves (twin only): looking again helps, planning does not. `moving_targets.py`, `issues/007-moving-targets.md`.
 Things that somebody moves, takes away or wants elsewhere: a chain of small skills that looks again after each (`chain.py`, `reactive.py`,
 `issues/009-reactive-pick-and-place.md`). How hard to squeeze and what not to touch: `issues/010-handle-with-care.md`.
+A finger that lands on the thing: open the jaws fully and try the same spot again; cleverer ways did not help (`feel.py`, `issues/012-feel-shift-retry.md`).
+Plans take 2 ms instead of 7 (`issues/013-faster-planning.md`).
 Then: handing it over to a person (after pick and place holds on the real arm).
 
 ## Parts (the longer plan)

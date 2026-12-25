@@ -66,6 +66,13 @@ def test_a_plan_does_not_depend_on_the_plans_before_it():
         assert np.array_equal(plan(used, q, here + by, posts), plan(fresh, q, here + by, posts))
 
 
+def test_a_short_move_that_turns_far_gets_there():
+    s = MpcSession(SimScene(48812, twin="shifted"))
+    at = {"do": "move", "x": 259, "y": -55, "z": 60, "pitch": 80}
+    assert s.command({**at, "turn": 140})["result"] == "arrived"
+    assert s.command({**at, "x": 262, "turn": 80})["result"] == "arrived"
+
+
 def test_routes_keep_clear_or_say_so():
     s = MpcSession(SimScene(48605))
     start, goal = np.array([0.22, -0.17, 0.03]), np.array([0.22, 0.17, 0.03])
