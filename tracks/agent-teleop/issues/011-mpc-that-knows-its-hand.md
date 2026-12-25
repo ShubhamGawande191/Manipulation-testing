@@ -1,6 +1,6 @@
 ---
 id: agent-teleop/011
-status: open
+status: closed
 opened: 2026-12-25
 ---
 # Does the MPC stop pressing on the table once its model holds the hand, not one point?
@@ -40,3 +40,20 @@ same, 57 of 58. The training families, 30 other scenes: over 5 N 3 of 59 before,
 explains: the hand springs back as the thing lets go.
 Also checked, seeds 48800-48819 in the shifted twin: all six "resistance" stops were real contact, four of them a finger landing on the thing. The guess that slow motors
 raise false alarms was wrong. Next step there: feel, shift, try again.
+
+## Result (seeds 79000-79199, code `4f4e8c5` against `3f0dafa`)
+| | script | MPC before | MPC after |
+|---|---|---|---|
+| picked, of 200 | 183 | 188 | 184 |
+| placed, of 168 | 164 | 161 | 161 |
+| pick runs pressing over 5 N | 10 | 19 | 1 |
+| place runs pressing over 5 N | 10 | 30 | 11 |
+| median seconds, pick / place | 7.6 / 6.4 | 9.7 / 10.6 | 9.6 / 10.2 |
+
+1. **Pressing: pass.** 49 of 368 runs before, 12 after: -10.1 points [-13.6, -6.9]. Over 20 N: 17 before, 5 after.
+2. **Success: pass.** -1.1 points [-2.8, 0.5], above the limit of -5.
+- Most of the 11 place runs left press just as hard under the script (same force in 6 of them), so they probably come from the script's pick at the start.
+- The price: seven picks were lost and three won. Five of the lost ones are gems (sloping stones), where the hand now closes too high.
+- Against the script the MPC is no better on success (-0.5 points [-2.7, 1.6]) and slower. Its gain is in wrong conditions (issue 008, shifted twin), not measured again
+  here.
+- Twin only. The MPC still may not drive the arm: planning has to fit in 20 ms first.
