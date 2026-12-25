@@ -38,3 +38,17 @@ measured height of a slow descent, which costs one minute with the user beside t
 3. All ten families, training twin, 85100-85199: interval above -3 points.
 4. In 2 and 3 together not more than 5 runs more that press the table with over 5 N.
 Only if all four pass does `low` become the chain's normal way for the script.
+
+## Results of the first test (`low` for every small thing), placed of 100
+| scenes | before | low | difference | press over 5 N |
+|---|---|---|---|---|
+| 1. stones, shifted | 11 | 46 | +35 [25, 45], 36 won, 1 lost | 2, 10 |
+| 2. ten families, shifted | 59 | 66 | +7 [-2, 16], 14 won, 7 lost | 0, 3 |
+| 3. ten families, training | 91 | 94 | +3 [-2, 8], 5 won, 2 lost | 10, 5 |
+
+Gate 1 **pass**, gate 2 **fail**, gates 3 and 4 **pass**. So not the normal way as it is. Sorted by height afterwards (2, shifted): under 28 mm 31 to 43 of 62, above
+28 to 23 of 38, mostly mugs. That fits the cause: a hand that stops 12 mm up meets the lower half of a thing over 28 mm anyway.
+
+## Second test (written before it ran): low only for things under 28 mm
+Same comparison, new scenes. 5. Ten families, shifted twin, 85300-85499: interval above 0. 6. Ten families, training twin, 85500-85599: interval above -3 points.
+7. Not more than 5 runs more over 5 N in 5 and 6 together. If all pass, `low` becomes the chain's normal way for the script in the twin.
