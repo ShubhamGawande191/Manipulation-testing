@@ -4,6 +4,7 @@ import pytest
 from robot_manipulator.assistant.mpc import ACC, DT, HAND, MpcSession
 from robot_manipulator.assistant.teleop import Session, SimScene, Teleop
 from robot_manipulator.assistant.teleop_check import episode, pick_and_place
+from robot_manipulator.sim.envs.cube_place import TABLE_Z
 
 
 def test_mpc_places_the_cube_around_a_post():
@@ -145,3 +146,28 @@ def test_a_move_ends_when_the_hand_cannot_take_the_angle():
     s._tick = count
     pitch = np.degrees(s.arm.cmd[1:4].sum()) - 5
     assert s.move(s._here(), pitch=pitch).startswith("unreachable: stuck")
+
+
+@pytest.mark.parametrize("turn", [-65, 25])
+def test_open_jaws_of_a_tilted_hand_do_not_press_on_the_table(turn):
+    scene = SimScene(48605)
+    s = MpcSession(scene)
+    at = {"do": "move", "x": 220, "y": 60, "pitch": 80, "turn": turn}  # away from the cube
+    s.command({**at, "z": 60})
+    assert s.command({**at, "z": 6, "speed": 40})["result"] == "arrived"
+    for width in (60, 10, 40):
+        s.command({"do": "grip", "width": width})
+    s.command({"do": "grip", "close": True})
+    assert scene.press == 0
+    assert s.arm.tip()[2] < TABLE_Z + 0.012  # and it came down again as they closed
+
+
+def test_fingers_hang_lower_half_open_and_tilted():
+    s = MpcSession(SimScene(48605))
+    at = np.array([0.2, 0.0, 0.02])
+
+    def drop(pitch, gap):
+        q = s.arm.ik.solve(at, np.radians(pitch), np.radians(-23), margin=0.0)
+        return 1e3 * s.fingers.drop(np.r_[q[:5], -gap / 40])
+
+    assert drop(90, 2) < 1 and 4 < drop(90, 30) < 6 and 9 < drop(80, 60) < 12

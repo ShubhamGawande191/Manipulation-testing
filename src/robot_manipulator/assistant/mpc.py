@@ -22,8 +22,10 @@ from collections import deque
 import numpy as np
 import osqp
 import scipy.sparse as sp
+from scipy.spatial import ConvexHull
 
-from robot_manipulator.assistant.teleop import DELAY, HZ, LAG_STOP, SWING_Z, Session
+from robot_manipulator.assistant.teleop import DELAY, GAP, HZ, LAG_STOP, SWING_Z, Session
+from robot_manipulator.rig.arm import GRIP_CLOSED, GRIP_OPEN
 from robot_manipulator.rig.scripted import PITCHES, roll_for
 from robot_manipulator.sim.envs.cube_place import TABLE_Z
 
@@ -33,12 +35,35 @@ ACC = 6.0  # rad/s^2, every arm joint
 HAND = 0.060  # m, half the width of the hand around the fingertip
 OVER = 0.030  # m the fingertip goes over a post: the held cube hangs 12 mm lower
 FAST = 200.0  # mm/s, empty hand, both ends high (the rule swings joints about as fast)
-FLOOR = 0.001  # m above the table
+FLOOR = 0.003  # m kept under the fingers: the arm may stand 3 mm lower than its encoders say
 OFFSET_MAX = 0.008  # m of sag the feedback may take out: more means something is in the way
 LOW = 0.03  # m above the table: below this the hand or what it holds may be touching it
 W_POS, W_PITCH, W_PITCH_END, W_ROLL, W_JERK = 1.0, 0.02, 1.0, 0.3, 0.5  # per mm^2 or deg^2
+RISE = 0.04  # m/s the hand may rise or sink while the jaws move
 LEAD = 0.10  # s the motors trail the command: a moving target is aimed at this much ahead
 W_SLACK = 2000.0  # per mm of table or post
+
+
+class Fingers:
+    """How far the lowest point of the fingers hangs below the fingertip point (m). The jaws swing
+    on an arc, so half open they reach lower than closed, and a tilted hand lowers one of them."""
+
+    def __init__(self, fk):
+        self.fk, self.ends = fk, []
+        for side in ("left", "right"):
+            body = fk.m.body(f"pinc_{side}_finger").id
+            for g in np.flatnonzero((fk.m.geom_bodyid == body) & (fk.m.geom_contype > 0)):
+                k = fk.m.geom_dataid[g]
+                at = fk.m.mesh_vertadr[k]
+                points = fk.m.mesh_vert[at : at + fk.m.mesh_vertnum[k]]
+                self.ends.append((g, points[ConvexHull(points).vertices]))
+        assert self.ends, "no finger shapes in the model"
+
+    def drop(self, q):
+        tip = self.fk.tip(q)[2]  # also puts the model in this pose
+        d = self.fk.d
+        low = min((d.geom_xpos[g][2] + v @ d.geom_xmat[g][6:9]).min() for g, v in self.ends)
+        return max(0.0, tip - low)
 
 
 class Planner:
@@ -69,7 +94,8 @@ class Planner:
 
     def plan(self, q, last, guess, target, pitch, roll, w_pitch, floor, posts):
         """``q``: joints now, ``last``: previous joint step, ``guess``: previous plan. ``target``
-        N x 3, ``pitch``, ``roll``, ``w_pitch`` N. ``posts``: (xy, distance to keep, top height)."""
+        N x 3, ``pitch``, ``roll``, ``w_pitch`` N, ``floor``: one lowest height or N. ``posts``:
+        (xy, distance to keep, top height)."""
         t0 = time.perf_counter()
         p, jac = self.points(guess)
         J = sp.block_diag(list(jac), format="csc")
@@ -87,7 +113,7 @@ class Planner:
         P = sum(A.T @ sp.diags(w) @ A for w, A, _ in rows)
         c = -sum(A.T @ (w * b) for w, A, b in rows)
         # soft rows: normal . fingertip >= limit - slack
-        normals, limits = [np.tile([0.0, 0.0, 1.0], (N, 1))], [np.full(N, floor)]
+        normals, limits = [np.tile([0.0, 0.0, 1.0], (N, 1))], [np.broadcast_to(floor, N)]
         for xy, keep, top in posts:
             away = p[:, :2] - xy
             dist = np.linalg.norm(away, axis=1)
@@ -161,9 +187,39 @@ class MpcSession(Session):
         super().__init__(scene, on_frame)
         a = self.arm
         self.planner = Planner(a.fk, a.lo, a.hi, a.step_max * HZ)
+        self.fingers = Fingers(a.fk)
+        self.want = None  # m, the height last asked for, before the fingers' drop was added
 
     def _here(self):
         return self.arm.tip(self.arm.cmd) + self.offset
+
+    def _lowest(self, q) -> float:
+        """Lowest height (m) the fingertip point may take in this pose."""
+        return TABLE_Z + FLOOR + self.fingers.drop(q)
+
+    def grip(self, width=None) -> str:
+        """Jaws and height together: up as they open, down again as they close."""
+        arm, here = self.arm, self._here()
+        want = here[2] if self.want is None else self.want
+        roll, last = float(arm.cmd[4]), arm.cmd.copy()
+        jaw = GRIP_CLOSED if width is None else max(GRIP_OPEN, -width / GAP)
+        jaw = float(np.clip(jaw, arm.lo[5], arm.hi[5]))
+        sign, still = np.sign(jaw - arm.cmd[5]), 0
+        for _ in range(int(abs(arm.cmd[5] - jaw) / arm.step_max) + 100):
+            # the hand trails its command: it has to be up for where the jaws are a moment later
+            soon = arm.cmd[5] + sign * min(abs(jaw - arm.cmd[5]), DELAY * HZ * arm.step_max)
+            # jaws stopped by a thing hang lower than their command says
+            low = max(self._lowest(np.r_[last[:5], g]) for g in (arm.q[5], arm.cmd[5], soon))
+            here[2] += np.clip(max(want, low) - here[2], -RISE / HZ, RISE / HZ)
+            q = arm.ik.solve(here - self.offset, self.pitch, roll, seed=last, margin=0.0)
+            if q is not None and np.abs(q[:5] - last[:5]).max() < 0.05:
+                last = q.copy()
+            up = sign > 0 or here[2] >= low - 1e-4  # opening waits for the hand, closing does not
+            self._tick(np.r_[last[:5], jaw if up else arm.cmd[5]])
+            still += abs(arm.cmd[5] - jaw) < 1e-6
+            if still >= 40:
+                break
+        return "closed" if width is None else "opened"
 
     # ------------------------------------------------------------ route
     def _clear(self, path, keeps) -> bool:
@@ -212,6 +268,9 @@ class MpcSession(Session):
         else:
             hint = "" if pitch is None else " at this pitch, leave pitch out"
             return "unreachable: no arm pose puts the fingertip there" + hint
+        pose = arm.ik.solve(goal, ph, roll, margin=0.05)
+        self.want = goal[2]
+        goal = np.r_[goal[:2], max(goal[2], self._lowest(np.r_[pose[:5], arm.q[5]]))]
         start = self._here()
         keeps = []
         for post in self.posts:
@@ -254,7 +313,7 @@ class MpcSession(Session):
                 np.full(N, ph),
                 roll0 + share * (roll - roll0),
                 W_PITCH + end * (W_PITCH_END - W_PITCH),
-                TABLE_Z + FLOOR - self.offset[2],
+                np.array([self._lowest(np.r_[g, arm.q[5]]) for g in guess]) - self.offset[2],
                 [(xy - self.offset[:2], k, top - self.offset[2]) for xy, k, top in keeps],
             )
             if plan is None:
@@ -276,14 +335,15 @@ class MpcSession(Session):
                 still += 1
                 error = arm.tip() - arm.tip(arm.cmd) - self.offset
                 if still >= 4:  # the motors have caught up: what is left is sag
+                    sag = self.offset[2]
                     self.offset += 0.4 * error
                     size = np.linalg.norm(self.offset)
                     self.offset *= min(1.0, OFFSET_MAX / max(size, 1e-9))
                     # sag pulls down. A fingertip held above its command is joint play in free air,
-                    # but near the table it rests on something: pushing harder there drops the
-                    # hand on the table once the jaws open
+                    # but near the table it rests on something, which also hides the sag measured
+                    # on the way: forget that, and the hand drops once the jaws open
                     if goal[2] - TABLE_Z < LOW:
-                        self.offset[2] = min(self.offset[2], 0.0)
+                        self.offset[2] = min(self.offset[2], sag, 0.0)
                 turned_ok = abs(arm.cmd[4] - roll) < 0.02 and abs(arm.cmd[1:4].sum() - ph) < 0.02
                 if turned_ok and still >= 6 and (np.linalg.norm(error) < 0.001 or still > 18):
                     self.pitch = float(ph)
