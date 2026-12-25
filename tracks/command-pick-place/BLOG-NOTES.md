@@ -522,3 +522,20 @@ and no neighbour moved by more than 10 mm. All arms plan around neighbours, 4 mm
 - My predictions: loss 5-8 points (so the first gate fails narrowly), SAM beats difference by 15, pick beats favourite by 5-8.
 - Strongest alternative for a good result: the renders are too clean (flat colours, sharp shadows, no texture, no reflections). This
   test cannot rule that out. A bad result here would be bad news; a good one is only a permission to try real photos.
+
+### First run: not valid, and why (random:3, seeds 63000-63199, n = 200)
+
+Placed and no neighbour moved: perfect outlines 54 %, difference 47 %, SAM 49 %, SAM + pick 50 %. The gates are not read from this run:
+even the perfect arm fell from 87 % (random:2) to 54 %. Two faults in my setup, found by asking why the *control* was bad:
+- **Objects that fall over by themselves.** Two of the 16 shapes (`r3_0`, `r3_1`) are eggs standing on their tip. With the arm standing still, a
+  neighbour moved more than 10 mm in 11 of 40 scenes. Sets 1 and 2 had none (0 of 40 each), so the clutter result stands.
+  `stands_still` now nudges each new shape by 3 degrees in four directions and drops it if it does not come back; sets 1 and 2 are unchanged by it.
+- **The arm stood in its own picture.** Parked at 1.2 rad the gripper hides 5 % of the work area; SAM then outlines the gripper. Parked at 1.7
+  rad it hides nothing. (`agent-teleop` issue 002 had already said so. I should have read it as a warning for this bench.)
+- In the 94 scenes without those two shapes: perfect 83 %, SAM + pick 72 % (2 won, 12 lost, p = 0.01). That loss is mostly the gripper in the picture:
+  in 27 of 200 runs a later photo led to the wrong thing.
+- Lesson: look at the control before the comparison. SAM + pick was "only 4 points worse" in the broken run, which passes one half of a gate.
+
+**Second run, same arms, same gates:** `bench.py pixels --objects random:4 --n 200 --seed 65000`, arm parked at 1.7 rad. Development on `random:3`,
+40 scenes: perfect 29, SAM + pick 30 clean. New prediction: loss under 5 points; the difference method 8-10 behind SAM + pick.
+Validity check first: perfect outlines at least 75 %, and no scene in which something moves with the arm still.

@@ -14,6 +14,7 @@ import json
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, replace
+from functools import lru_cache
 from pathlib import Path
 
 import cv2
@@ -132,6 +133,32 @@ FRESH2 = {
 }
 
 
+def stands_still(parts, mass) -> bool:
+    """Tilted by 3 degrees and let go: does it come back? An egg on its tip does not."""
+    spec = mujoco.MjSpec()
+    spec.worldbody.add_geom(type=G.mjGEOM_PLANE, size=[1, 1, 0.1], friction=[0.6, 0.005, 0.002])
+    b = spec.worldbody.add_body(name="x", pos=[0, 0, 0.1])
+    b.add_freejoint()
+    for kind, size, at, quat in parts:
+        b.add_geom(type=kind, size=list(size) + [0] * (3 - len(size)), pos=at, quat=quat,
+                   mass=mass / len(parts), friction=[0.6, 0.005, 0.002], condim=6)  # fmt: skip
+    m = spec.compile()
+    m.opt.timestep = 0.002
+    for a in np.radians([37, 127, 217, 307]):
+        d = mujoco.MjData(m)
+        d.qpos[3:] = np.cos(0.026), np.sin(0.026) * np.cos(a), np.sin(0.026) * np.sin(a), 0
+        mujoco.mj_forward(m, d)
+        while d.ncon == 0 and d.qpos[2] > 0:  # lower it until it touches
+            d.qpos[2] -= 0.0005
+            mujoco.mj_forward(m, d)
+        mujoco.mj_step(m, d, 5000)
+        up = 1 - 2 * (d.qpos[4] ** 2 + d.qpos[5] ** 2)  # cosine of the remaining tilt
+        if np.linalg.norm(d.qpos[:2]) > 0.004 or up < np.cos(np.radians(2)):
+            return False
+    return True
+
+
+@lru_cache
 def random_shapes(seed: int, n: int = 16) -> dict:
     """n random objects of 1-3 rounded or square parts that this gripper can hold: an endless
     supply of shapes nobody has looked at. Largest outline side 25-75 mm, height 10-45 mm."""
@@ -163,7 +190,9 @@ def random_shapes(seed: int, n: int = 16) -> dict:
             xy.append(c + at[:2])
         _, wh, _ = cv2.minAreaRect((1000 * np.vstack(xy)).astype(np.float32))
         if min(wh) < 45 and 25 < max(wh) < 75 and min(wh) > 10:
-            out[f"r{seed}_{len(out)}"] = (parts, rng.uniform(0.015, 0.05))
+            mass = rng.uniform(0.015, 0.05)
+            if stands_still(parts, mass):
+                out[f"r{seed}_{len(out)}"] = (parts, mass)
     return out
 
 
@@ -204,6 +233,7 @@ class Cfg:
     )
     room: str = "ignore"  # ignore | plan: choose grip and opening to miss the neighbours seen
     see: str = "truth"  # truth | centre | mask+height | mask | click
+    park: float = 1.2  # rad, base angle while a photo is taken; at 1.2 the gripper hides a corner
     eyes: str = "ideal"  # ideal outlines | from pixels: diff | sam | sam-pick (see eyes.py)
     noise: float = 0.0  # m, extra detection error (sd per axis)
     aim: str = "pads"  # pads | tip: what is steered onto the object
@@ -311,7 +341,7 @@ class Bench:
         # calibration error: one offset per episode, the same in every photo
         self.cam_err = self.see_rng.normal(0, 1, 2) * c.noise
         self.home = np.r_[HOME_ARM, 0.0]
-        self.home[0] = 1.2  # out of the camera's view of the reach box
+        self.home[0] = c.park  # beside the table, out of the camera's view
         self.be.reset(self.home)
         self.be._play[:] = 0
         active = self.draw(layout)
@@ -923,7 +953,7 @@ CLUTTER = {
     "plan around": replace(FOUR, room="plan"),
     "plan around, true position": replace(FOUR, room="plan", see="centre", noise=0.0),
 }
-AROUND = CLUTTER["plan around"]
+AROUND = replace(CLUTTER["plan around"], park=1.7)
 PIXELS = {
     "perfect outlines": AROUND,
     "empty-table difference": replace(AROUND, eyes="diff"),
