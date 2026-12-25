@@ -1,5 +1,6 @@
 """Pick when the camera is a little wrong: when a finger lands on the thing or the jaws come up
-empty, open them as wide as they go and try the same spot again.
+empty, open them as wide as they go and try the same spot again. A wide thing leaves no room even
+then: if a finger lands with the jaws fully open, try beside it, to one side and then the other.
 
 Needs no force sensor: "landed" is the fingertip falling behind its command (`Session.move`). Two
 cleverer ways were built and dropped (issue 012): reading from the joints which finger landed, and
@@ -9,8 +10,10 @@ keeping guesses of where the thing really is. Neither held more things than this
 import numpy as np
 
 from robot_manipulator.assistant.grips import different, grips, upright
+from robot_manipulator.assistant.teleop import X, Y
 from robot_manipulator.sim.envs.cube_place import TABLE_Z
 
+SHIFT = 0.012  # m along the closing direction: about what the camera is wrong by
 OPENED = 70.0  # mm, the jaws as wide as they go: room for being wrong
 
 
@@ -32,14 +35,19 @@ def rise(s, mm):
     return r
 
 
-def pick(s, pts, height, tries=4, wide=False):
+def pick(s, pts, height, tries=4, wide=False, shift=True):
     """Pick with up to ``tries`` attempts from one look. ``wide``: jaws fully open from the first
-    try on, for a thing with nothing beside it. Returns (what happened, where it was gripped)."""
+    try on, for a thing with nothing beside it. ``shift``: go beside
+    a spot where the fully open jaws landed. Returns (what happened, where it was gripped)."""
     high, said, at = max(60.0, 1e3 * height + 25), "no grip in reach", None
+    beside = [SHIFT, -SHIFT] if shift else []
+    off = 0.0
     ways = different(grips(pts, (pts.min(0) + pts.max(0)) / 2))
     for n in range(tries):
         for way in ways:
             _, turn, xy, width = way
+            xy = xy + off * np.array([np.cos(turn), np.sin(turn)])
+            xy = np.clip(xy, [X[0], Y[0]], [X[1], Y[1]])
             pitch = upright(s.arm, xy, turn, high, low(height))
             if pitch is None:
                 continue
@@ -62,5 +70,7 @@ def pick(s, pts, height, tries=4, wide=False):
             said = "slipped" if shut > 3 else "closed on nothing"
         else:
             said = f"down: {r}"
+            if gap == OPENED and beside:
+                off = beside.pop(0)
             rise(s, high - 1e3 * (s.arm.tip()[2] - TABLE_Z))
     return said, at

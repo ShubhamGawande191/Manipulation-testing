@@ -23,10 +23,9 @@ from robot_manipulator.sim.objects import HELD_OUT, TRAIN, thing
 def episode(job):
     import gc
 
-    seed, tries, first, mover, twin, off = job
+    seed, tries, first, mover, twin, off, families = job
     gc.collect()
-    families = TRAIN + HELD_OUT
-    family = families[np.random.default_rng([seed, 5]).integers(10)]
+    family = families[np.random.default_rng([seed, 5]).integers(len(families))]
     r = np.random.default_rng([seed, 7])
     way, fault = r.uniform(0, 2 * np.pi), None
     if off:
@@ -36,7 +35,7 @@ def episode(job):
     s = (MpcSession if mover == "mpc" else Session)(scene)
     pts, height = outline(scene)
     try:
-        said, _ = pick(s, pts, height, tries, first == "wide")
+        said, _ = pick(s, pts, height, tries, first == "wide", first != "noshift")
         ok = held_up(scene)
     except (RuntimeError, ValueError) as exc:
         said, ok = f"error: {exc}", False
@@ -50,7 +49,8 @@ def main():
     p.add_argument("--start", type=int, required=True)
     p.add_argument("--n", type=int, default=20)
     p.add_argument("--tries", type=int, nargs="+", default=[1, 4])
-    p.add_argument("--first", nargs="+", default=["fitted"], choices=["fitted", "wide"])
+    p.add_argument("--first", nargs="+", default=["fitted"], choices=["fitted", "wide", "noshift"])
+    p.add_argument("--families", nargs="+", default=TRAIN + HELD_OUT)
     p.add_argument("--mover", nargs="+", default=["mpc"])
     p.add_argument("--twin", default="shifted")
     p.add_argument("--off", type=float, default=10)
@@ -59,7 +59,7 @@ def main():
     a = p.parse_args()
     seeds = range(a.start, a.start + a.n)
     ways = [(h, f, m) for m in a.mover for f in a.first for h in a.tries]
-    jobs = [(s, *w, a.twin, a.off) for s in seeds for w in ways]
+    jobs = [(s, *w, a.twin, a.off, a.families) for s in seeds for w in ways]
     rows = spread(episode, jobs, a.workers)
     if a.out:
         with open(a.out, "w") as f:

@@ -51,3 +51,14 @@ Second test on new scenes 83400-83599, same twin and camera error, code of the f
 New scenes 83600-83799, simple version (same spot, jaws fully open from the second try on). One or four tries, jaws at first fitted to the thing (its width + 26 mm) or fully open.
 6. If fully open at first with one try is no worse than fitted with four (interval above -3 points), the retry is not what helps, the opening is.
 Fully open costs room: in clutter it touches the neighbours, and no scene here has any. So the fitted first try stays the default unless there is nothing beside the thing.
+
+## Fourth test (written before it ran): the shift
+A 38 mm mug already gets 64 mm at the first try. Opening fully adds 3 mm a side, and tuning seed 48803 landed on the same rim four times. Only a shift can help there. New rule:
+a finger that lands with the jaws fully open moves the next try 12 mm along the closing direction, then to the other side.
+New scenes 83800-83999, wide families only (mug, bottle, block), shifted twin, camera 10 mm off, four tries.
+7. The shift stays if it holds more things than without, 95 % interval of the paired difference above 0.
+
+## Fifth test (written before it ran): in the chain
+`Chain` (issue 009) looks again between tries and takes another grip each time. It now opens fully after a grip that failed, and lifts with `rise`.
+New scenes 84000-84099, all ten families, driver `watch`, nobody interferes, camera error of the shifted twin; training twin on 84100-84199. Against commit `9ff1898`.
+8. Shifted: success not worse (interval above -3 points), and kept only if better or faster. Training twin: interval above -3 points.
