@@ -40,7 +40,7 @@ import numpy as np
 from robot_manipulator.profile import REPO
 from robot_manipulator.rig.arm import GRIP_CLOSED, GRIP_OPEN, HZ, OBS_PAN, WRIST_UP, RigArm
 from robot_manipulator.rig.scripted import PITCHES, jaw_angle, roll_for
-from robot_manipulator.sim.envs.cube_place import TABLE_Z
+from robot_manipulator.sim.envs.cube_place import AREA_X, AREA_Y, TABLE_Z
 from robot_manipulator.sim.envs.reach import HOME_ARM
 from robot_manipulator.vision.workspace import WorkspaceCamera
 
@@ -83,13 +83,18 @@ class SimScene:
         # What a study makes wrong without telling the driver: friction and grip_force ranges as in
         # CubeDR, camera_mm = the workspace camera was nudged sideways, bump_mm = someone pushes the
         # cube once, the first time the fingertip comes down to it, wrist_mm = the wrist camera was
-        # knocked sideways, in its picture's right and up directions.
+        # knocked sideways, in its picture's right and up directions. post_mm: a fixed
+        # post halfway between cube and ring, which are then at least so far apart.
         fault = dict(fault or {})
+        apart = 1e-3 * fault.pop("post_mm", 0.0)
         shift = 1e-3 * np.array(fault.pop("camera_mm", (0.0, 0.0)))
         self.bump = 1e-3 * np.array(fault.pop("bump_mm", (0.0, 0.0)))
         knock = 1e-3 * np.array(fault.pop("wrist_mm", (0.0, 0.0)))
         self.env.dr = replace(self.env.dr, **fault)
         self.env.reset(seed=seed)
+        self.touched, self.post = False, None
+        if apart:
+            self._stand_post(seed, apart)
         shift = shift - self.env.shared  # plus this scene's ordinary calibration error
         self.env.model.cam_pos[self.env.model.camera("workspace_cam").id][:2] += shift
         wrist = self.env.model.camera("wrist_cam").id
@@ -102,6 +107,23 @@ class SimScene:
         self.arm = RigArm(live=False, backend=servos, max_vel=max_vel)
         self.top, self._wrist = self.env.cube()[2], None
 
+    def _stand_post(self, seed, apart, radius=0.01, height=0.07):
+        rng, spots = np.random.default_rng([seed, 1]), np.zeros((2, 2))
+        while np.linalg.norm(spots[0] - spots[1]) < apart:
+            spots = np.c_[rng.uniform(*AREA_X, 2), rng.uniform(*AREA_Y, 2)]
+        self.env.reset(seed=seed, options=dict(cube=spots[0], place=spots[1]))
+        m = self.env.model
+        i = self._post = m.geom("post").id
+        self.env.data.mocap_pos[0] = [*spots.mean(0), TABLE_Z + height / 2]
+        m.geom_size[i, :2] = radius, height / 2
+        m.geom_rbound[i] = np.hypot(radius, height / 2)
+        m.geom_contype[i] = m.geom_conaffinity[i] = 1
+        b = m.geom_bodyid[i]  # MuJoCo checks the body's mask, set when built, before the geom's
+        m.body_contype[b] = m.body_conaffinity[b] = 1
+        m.geom_rgba[i, 3] = 1
+        # where the camera would put it, with this scene's calibration error
+        self.post = dict(xy=spots.mean(0) + self.env.shared, radius=radius, height=height)
+
     def pictures(self) -> dict:
         m, d = self.env.model, self.env.data
         if self._wrist is None:
@@ -112,6 +134,9 @@ class SimScene:
 
     def tick(self):
         self.top = max(self.top, self.env.cube()[2])
+        if self.post and not self.touched:
+            d = self.env.data
+            self.touched = bool((d.contact.geom[: d.ncon] == self._post).any())
         if self.bump.any() and self.arm.tip()[2] - TABLE_Z < 0.045:
             a, away = self.env._qa, self.bump.copy()
             away *= np.where(self.env.cube()[:2] + away > (0.29, 0.13), -1, 1)  # stay on the table
@@ -131,6 +156,7 @@ class SimScene:
             error_mm=round(err, 1),
             released=not held,
             lifted_mm=round(1e3 * (self.top - rest), 1),
+            **({"touched_post": self.touched} if self.post else {}),
         )
 
 
@@ -215,6 +241,10 @@ class Session:
                 return
         raise RuntimeError("A waypoint was not reached in 30 s.")
 
+    def _here(self) -> np.ndarray:
+        """The fingertip position that relative moves start from."""
+        return self.arm.tip(self.arm.cmd)
+
     def _behind(self, told) -> float:
         """How far the fingertip is from the nearest recent command (m)."""
         return float(np.linalg.norm(np.array(told) - self.arm.tip(), axis=1).min())
@@ -293,10 +323,11 @@ class Session:
         if self.arm.tip(self.arm.cmd)[2] - TABLE_Z < SWING_Z:
             return "unreachable: go up to 80 mm or more first"
         home = np.r_[HOME_ARM, self.arm.cmd[5]]
-        raised, over, side = home.copy(), home.copy(), home.copy()
-        raised[3] = over[3] = WRIST_UP
+        lifted, raised, over, side = self.arm.cmd.copy(), home.copy(), home.copy(), home.copy()
+        # the wrist goes up first, wherever the arm is: at HOME the fingers hang lower than here
+        lifted[3] = raised[3] = over[3] = WRIST_UP
         over[0] = side[0] = OBS_PAN
-        for goal in (home, raised, over, side):
+        for goal in (lifted, raised, over, side):
             self._follow(goal)
         for _ in range(20):
             self._tick(side)
@@ -340,7 +371,7 @@ class Session:
             p = self.cam.pixel_to_plane([px], TABLE_Z + h / 1e3)[0]
             return dict(x=round(1e3 * p[0], 1), y=round(1e3 * p[1], 1), height=h)
         if do == "move":
-            goal = self.arm.tip(self.arm.cmd) - [0, 0, TABLE_Z]
+            goal = self._here() - [0, 0, TABLE_Z]
             if "by" in c:
                 by = [_number(v, -200, 200) for v in c["by"]]
                 if len(by) != 3 or {"x", "y", "z"} & set(c):
@@ -384,8 +415,12 @@ def _number(v, lo, hi) -> float:
 class Teleop:
     """Runs the session on its own thread (rendering needs that); keeps the log and pictures."""
 
-    def __init__(self, folder=REPO / "runs" / "teleop", panel=None, feeds=None, fault=None):
-        self.panel, self.feeds, self.fault = panel, feeds, fault
+    def __init__(
+        self, folder=REPO / "runs" / "teleop", panel=None, feeds=None, fault=None, mpc=False
+    ):
+        if mpc and panel is not None:
+            raise ValueError("The MPC mover has only been tested in the twin.")
+        self.panel, self.feeds, self.fault, self.mpc = panel, feeds, fault, mpc
         self.folder, self.session, self.log = folder, None, None
         self.frames, self.history = {}, []
         self.pool = ThreadPoolExecutor(max_workers=1)
@@ -427,7 +462,10 @@ class Teleop:
                     f"cube-{seed}",
                     {**c, "seed": seed},
                 )
-            self.session = Session(scene, None if live else self.frames.update)
+            kind = Session
+            if self.mpc:
+                from robot_manipulator.assistant.mpc import MpcSession as kind
+            self.session = kind(scene, None if live else self.frames.update)
             self.folder.mkdir(parents=True, exist_ok=True)
             self.log = self.folder / f"{time.strftime('%Y%m%d-%H%M%S')}-{tag}.jsonl"
             self.history = []

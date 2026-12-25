@@ -42,6 +42,7 @@ sim = [
     "onnxruntime>=1.18",
     "matplotlib>=3.8",
     "mjcf-urdf-simple-converter>=0.3",
+    "osqp>=1.1",
 ]
 dev = [
     "jupyterlab>=4.3",

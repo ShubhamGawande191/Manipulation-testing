@@ -4,6 +4,13 @@ Dated entries: what we tried, what came out (with n and intervals), what was wro
 decided what we did. This is the raw material for the blog posts; the runbook holds the procedures,
 `.colony/tasks.yaml` holds what's next. Negative results and our own mistakes go in here too.
 
+## 2026-12-25 (an MPC for pick and place: smoother, not needed)
+
+`assistant/mpc.py` replaces the mover of `/teleop`; the steps stay the same (agent-teleop issue 006). Empty table 99/100 against 99/100, about a third
+of the joint acceleration, 0.9 mm closer, 4 s slower. With a post in the way the rule fails 40 of 40 and the MPC does 35 of 40, but simply carrying higher
+does 36 of 40. Lesson: give the simple rival its best setting before crediting the clever method. Second lesson: the first post was not solid
+(MuJoCo keeps a body's collision mask and place from when the model is built), and only "the rule drove through it" gave that away.
+
 ## 2026-12-24 (the folded arm: the model is wrong, not the bracket)
 
 Stage 02 stopped on "the open gripper hits the table while parking". Replayed in the model: it is the fingers, not the camera bracket (which

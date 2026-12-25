@@ -1,0 +1,290 @@
+"""Model predictive control as the mover for "pick this, place it here".
+
+Same commands as `Session`, another way of getting there. Every 80 ms it plans the next second of
+joint motion, sends only the first 80 ms, then plans again from where things are now:
+
+    minimise    fingertip error to a point that walks along the route + tool angle error + jerkiness
+    subject to  joint limits, joint speed, joint acceleration          (hard)
+                fingertip above the table, hand clear of known posts   (soft, very expensive)
+
+The model is the arm's geometry, linearised around the last plan. Pitch (lift + elbow + wrist) and
+roll are exactly linear in the joints, so only the fingertip position is approximated and each plan
+is one small convex problem (OSQP). Not in the model: contact, the cube, motor lag. What the model
+misses (sag, encoder play) comes back as a measured offset that is subtracted from the next goal.
+A plan is local, so `route` first picks a side, or over the top, when a post stands in the way.
+"""
+
+from __future__ import annotations
+
+import time
+from collections import deque
+
+import numpy as np
+import osqp
+import scipy.sparse as sp
+
+from robot_manipulator.assistant.teleop import DELAY, HZ, LAG_STOP, SWING_Z, Session
+from robot_manipulator.rig.scripted import PITCHES, roll_for
+from robot_manipulator.sim.envs.cube_place import TABLE_Z
+
+N, TICKS = 12, 4  # steps ahead, control ticks per step
+DT = TICKS / HZ  # s
+ACC = 6.0  # rad/s^2, every arm joint
+HAND = 0.060  # m, half the width of the hand around the fingertip
+OVER = 0.030  # m the fingertip goes over a post: the held cube hangs 12 mm lower
+FAST = 200.0  # mm/s, empty hand, both ends high (the rule swings joints about as fast)
+FLOOR = 0.001  # m above the table
+OFFSET_MAX = 0.008  # m of sag the feedback may take out: more means something is in the way
+W_POS, W_PITCH, W_PITCH_END, W_ROLL, W_JERK = 1.0, 0.02, 1.0, 0.3, 0.5  # per mm^2 or deg^2
+W_SLACK = 2000.0  # per mm of table or post
+
+
+class Planner:
+    """One quadratic programme over the joint angles of the next N steps."""
+
+    def __init__(self, fk, lo, hi, max_vel):
+        self.fk, self.lo, self.hi, self.step = fk, lo[:5], hi[:5], max_vel * DT
+        self.ms = []
+        first = sp.kron(sp.eye(N), sp.eye(5))
+        self.D = (first - sp.kron(sp.eye(N, k=-1), sp.eye(5))).tocsc()  # joint steps
+        self.DD = (self.D @ self.D).tocsc()  # change of joint steps
+        self.eye = first.tocsc()
+        self.pitch = sp.kron(sp.eye(N), [[0, 1, 1, 1, 0]]).tocsc()
+        self.roll = sp.kron(sp.eye(N), [[0, 0, 0, 0, 1]]).tocsc()
+
+    def points(self, qs):
+        """Fingertip and its 3x5 slope at each joint vector."""
+        p, jac = np.empty((N, 3)), np.empty((N, 3, 5))
+        for k, q in enumerate(qs):
+            q = np.r_[q, 0.0]
+            p[k] = self.fk.tip(q)
+            for j in range(4):  # roll turns about the fingertip
+                moved = q.copy()
+                moved[j] += 1e-5
+                jac[k, :, j] = (self.fk.tip(moved) - p[k]) / 1e-5
+            jac[k, :, 4] = 0
+        return p, jac
+
+    def plan(self, q, last, guess, target, pitch, roll, w_pitch, floor, posts):
+        """``q``: joints now, ``last``: previous joint step, ``guess``: previous plan. ``target``
+        N x 3, ``pitch``, ``roll``, ``w_pitch`` N. ``posts``: (xy, distance to keep, top height)."""
+        t0 = time.perf_counter()
+        p, jac = self.points(guess)
+        J = sp.block_diag(list(jac), format="csc")
+        free = p.ravel() - J @ guess.ravel()  # fingertip = free + J q
+        deg = np.degrees(1.0)
+        q0, step0 = np.r_[q[:5], np.zeros(5 * (N - 1))], np.r_[last, np.zeros(5 * (N - 1))]
+        # DD q = joint step changes, with the known q and last step moved to the right side
+        known = self.D @ q0 + step0
+        rows = [
+            (1e6 * W_POS * np.ones(3 * N), J, target.ravel() - free),
+            (deg**2 * w_pitch, self.pitch, pitch),
+            (deg**2 * W_ROLL * np.ones(N), self.roll, roll),
+            (deg**2 * W_JERK * np.ones(5 * N), self.DD, known),
+        ]
+        P = sum(A.T @ sp.diags(w) @ A for w, A, _ in rows)
+        c = -sum(A.T @ (w * b) for w, A, b in rows)
+        # soft rows: normal . fingertip >= limit - slack
+        normals, limits = [np.tile([0.0, 0.0, 1.0], (N, 1))], [np.full(N, floor)]
+        for xy, keep, top in posts:
+            away = p[:, :2] - xy
+            dist = np.linalg.norm(away, axis=1)
+            away = away / np.maximum(dist, 1e-6)[:, None]
+            normals.append(np.c_[away, np.zeros(N)])
+            limits.append(np.where(p[:, 2] > top, -1.0, away @ xy + keep))
+        m = len(normals)
+        soft = sp.vstack([sp.block_diag([n[None] for n in block]) @ J for block in normals])
+        limit = np.concatenate(limits) - np.concatenate(
+            [np.einsum("ij,ij->i", block, free.reshape(N, 3)) for block in normals]
+        )
+        ns = m * N
+        step, acc = self.step * np.ones(5 * N), ACC * DT**2 * np.ones(5 * N)
+        Z = sp.csc_matrix((5 * N, ns))
+        A = sp.vstack(
+            [
+                sp.hstack([self.eye, Z]),
+                sp.hstack([self.D, Z]),
+                sp.hstack([self.DD, Z]),
+                sp.hstack([1e3 * soft, sp.eye(ns)]),  # slack in mm
+                sp.hstack([sp.csc_matrix((ns, 5 * N)), sp.eye(ns)]),
+            ],
+            format="csc",
+        )
+        low = np.r_[np.tile(self.lo, N), q0 - step, known - acc, 1e3 * limit, np.zeros(ns)]
+        high = np.r_[np.tile(self.hi, N), q0 + step, known + acc, np.full(2 * ns, np.inf)]
+        solver = osqp.OSQP()
+        solver.setup(
+            sp.triu(sp.block_diag([P, 1e-3 * sp.eye(ns)]), format="csc"),
+            np.r_[c, np.full(ns, W_SLACK)],
+            A,
+            low,
+            high,
+            verbose=False,
+            eps_abs=1e-5,
+            eps_rel=1e-5,
+            max_iter=4000,
+        )
+        solver.warm_start(x=np.r_[guess.ravel(), np.zeros(ns)])
+        out = solver.solve()
+        self.ms.append(1e3 * (time.perf_counter() - t0))
+        if out.info.status not in ("solved", "solved inaccurate"):
+            return None
+        return out.x[: 5 * N].reshape(N, 5)
+
+
+def polar(p):
+    return np.array([np.hypot(p[0], p[1]), np.arctan2(p[1], p[0]), p[2]])
+
+
+def bend(points, gap=0.002):
+    """Dense route through ``points``: radius, direction and height change evenly between them, so
+    the arm never has to pass over its own base."""
+    out = [np.asarray(points[0], float)[None]]
+    for a, b in zip(points, points[1:]):
+        a, b = polar(a), polar(b)
+        long = np.linalg.norm([b[0] - a[0], max(a[0], b[0]) * (b[1] - a[1]), b[2] - a[2]])
+        s = np.linspace(0, 1, max(2, int(long / gap) + 1))[1:, None]
+        r, t, z = (a + s * (b - a)).T
+        out.append(np.c_[r * np.cos(t), r * np.sin(t), z])
+    return np.vstack(out)
+
+
+class MpcSession(Session):
+    """A `Session` whose moves are planned by `Planner`. ``posts``: things to go around, dicts with
+    xy (m, as the camera says), radius and height (m)."""
+
+    def __init__(self, scene, on_frame=None, posts=()):
+        self.offset = np.zeros(3)  # measured minus commanded fingertip when standing still
+        self.posts = list(posts)
+        super().__init__(scene, on_frame)
+        a = self.arm
+        self.planner = Planner(a.fk, a.lo, a.hi, a.step_max * HZ)
+
+    def _here(self):
+        return self.arm.tip(self.arm.cmd) + self.offset
+
+    # ------------------------------------------------------------ route
+    def _clear(self, path, keeps) -> bool:
+        for xy, keep, top in keeps:
+            near = np.linalg.norm(path[:, :2] - xy, axis=1) < keep - 1e-4
+            if (near & (path[:, 2] < top)).any():
+                return False
+        return True
+
+    def _reach(self, path) -> bool:
+        spots = path[np.linspace(0, len(path) - 1, 12).astype(int)[1:-1]]
+        roll = float(self.arm.cmd[4])
+        solve = self.arm.ik.solve
+        return all(
+            any(solve(p, ph, roll, margin=0.05) is not None for ph in PITCHES) for p in spots
+        )
+
+    def route(self, start, goal, keeps):
+        """Direct if that is clear, else the shortest reachable way: inside, outside or over."""
+        path = bend([start, goal])
+        if self._clear(path, keeps):
+            return path
+        ways = []
+        for xy, keep, top in keeps:
+            c = np.array([*xy, 0.0])
+            for side in (-1, 1):
+                for extra in (0.004, 0.02, 0.04):
+                    via = c * (1 + side * (keep + extra) / np.linalg.norm(c))
+                    via[2] = max(start[2], goal[2])
+                    ways.append(bend([start, via, goal]))
+            z = top + 0.003
+            ways.append(bend([start, [*start[:2], z], [*goal[:2], z], goal]))
+        length = [np.linalg.norm(np.diff(w, axis=0), axis=1).sum() for w in ways]
+        for i in np.argsort(length):
+            if self._clear(ways[i], keeps) and self._reach(ways[i]):
+                return ways[i]
+        return None
+
+    # ------------------------------------------------------------ moving
+    def move(self, goal, pitch=None, turn=None, speed=60.0) -> str:
+        arm, goal = self.arm, np.asarray(goal, float)
+        for ph in [np.radians(pitch)] if pitch is not None else [self.pitch, *PITCHES]:
+            roll = float(arm.cmd[4]) if turn is None else roll_for(arm, goal, ph, np.radians(turn))
+            if roll is not None and arm.ik.solve(goal, ph, roll, margin=0.05) is not None:
+                break
+        else:
+            hint = "" if pitch is None else " at this pitch, leave pitch out"
+            return "unreachable: no arm pose puts the fingertip there" + hint
+        start = self._here()
+        keeps = []
+        for post in self.posts:
+            # the cube or the start may be closer to it than a hand's width: keep what there is
+            room = min(np.linalg.norm(p[:2] - post["xy"]) for p in (start, goal)) - 0.001
+            keep = min(post["radius"] + HAND, room)
+            keeps.append((np.asarray(post["xy"]), keep, TABLE_Z + post["height"] + OVER))
+        path = self.route(start, goal, keeps)
+        if path is None:
+            return "unreachable: no way around what stands there"
+        along = np.r_[0, np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))]
+        empty = arm.cmd[5] - arm.q[5] < 0.1  # as `jaw_blocked`
+        if empty and min(start[2], goal[2]) - TABLE_Z > SWING_Z:
+            speed = max(speed, FAST)
+        roll0, total = float(arm.cmd[4]), max(along[-1], 1e-6)
+        turning = max(abs(roll - roll0), abs(ph - self.pitch)) / 0.7  # s it needs to turn
+        speed = min(speed / 1e3, total / turning) if turning > 0 else speed / 1e3
+        near, last, guess = 0, np.zeros(5), np.tile(arm.cmd[:5], (N, 1))
+        told = deque([arm.tip(arm.cmd)], maxlen=int(HZ * DELAY))
+        lag0, still, stuck, turned = self._behind(told), 0, 0, 0.0
+        while True:
+            # the point to chase starts beside the fingertip, so it waits for a slow arm
+            here = self._here()
+            window = slice(near, near + 40)
+            near += int(np.linalg.norm(path[window] - here, axis=1).argmin())
+            ahead = along[near] + speed * DT * np.arange(1, N + 1)
+            target = np.stack([np.interp(ahead, along, path[:, i]) for i in range(3)], 1)
+            if total < 1e-3:  # only turning
+                turned += DT
+                share = np.clip((turned + DT * np.arange(N)) / max(turning, DT), 0, 1)
+            else:
+                share = np.clip(ahead / total, 0, 1)
+            end = np.clip((ahead - total + 0.03) / 0.03, 0, 1)  # the angle matters at the end
+            plan = self.planner.plan(
+                arm.cmd,
+                last,
+                guess,
+                target - self.offset,
+                np.full(N, ph),
+                roll0 + share * (roll - roll0),
+                W_PITCH + end * (W_PITCH_END - W_PITCH),
+                TABLE_Z + FLOOR - self.offset[2],
+                [(xy - self.offset[:2], k, top - self.offset[2]) for xy, k, top in keeps],
+            )
+            if plan is None:
+                self._hold(arm.cmd)
+                return "unreachable: no plan keeps the arm inside its limits"
+            begin = arm.cmd.copy()
+            for i in range(TICKS):
+                self._tick(np.r_[begin[:5] + (i + 1) / TICKS * (plan[0] - begin[:5]), begin[5]])
+                told.append(arm.tip(arm.cmd))
+                if self._behind(told) - lag0 > LAG_STOP:
+                    self._hold(np.r_[arm.q[:5], arm.cmd[5]])  # let go of the strain
+                    self.pitch = float(arm.cmd[1:4].sum())
+                    return "resistance"
+            last = arm.cmd[:5] - begin[:5]
+            guess = np.vstack([plan[1:], 2 * plan[-1] - plan[-2]])
+            slow = np.abs(last).max() < 0.02 * DT
+            miss = np.linalg.norm(self._here() - goal)
+            if slow and miss < 0.002:
+                still += 1
+                error = arm.tip() - arm.tip(arm.cmd) - self.offset
+                if still >= 4:  # the motors have caught up: what is left is sag
+                    self.offset += 0.4 * error
+                    size = np.linalg.norm(self.offset)
+                    self.offset *= min(1.0, OFFSET_MAX / max(size, 1e-9))
+                turned_ok = abs(arm.cmd[4] - roll) < 0.02 and abs(arm.cmd[1:4].sum() - ph) < 0.02
+                if turned_ok and still >= 6 and (np.linalg.norm(error) < 0.001 or still > 18):
+                    self.pitch = float(ph)
+                    return "arrived"
+            elif slow:
+                stuck += 1
+                if stuck * DT > 2.0:
+                    return "unreachable: stuck on the way"
+
+    def _hold(self, q):
+        for _ in range(15):
+            self._tick(q)

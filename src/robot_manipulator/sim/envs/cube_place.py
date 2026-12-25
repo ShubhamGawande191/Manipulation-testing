@@ -194,6 +194,16 @@ class CubePlaceEnv(gym.Env):
             solref=[0.004, 1],
             solimp=[0.95, 0.99, 0.0005, 0.5, 2],
         ).mass = 0.015
+        # An obstacle for studies (`assistant.teleop.SimScene`), off and out of sight by default.
+        # A mocap body: MuJoCo looks for contacts where a world geom was when the model was built.
+        spec.worldbody.add_body(name="post", mocap=True, pos=[0, 0, -1]).add_geom(
+            name="post",
+            type=mujoco.mjtGeom.mjGEOM_CYLINDER,
+            size=[0.01, 0.05, 0],
+            rgba=[0.85, 0.25, 0.2, 0],
+            contype=0,
+            conaffinity=0,
+        )
         self.model = spec.compile()
         # With the bench defaults the pads sank 8 mm into the cube (jaw read closed) and it crept
         # out of the grip in 4 s. Now 0.4 mm and 0.3 mm in 5.5 s (test_sim_cube_place).

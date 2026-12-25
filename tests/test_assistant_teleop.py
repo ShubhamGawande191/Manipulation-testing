@@ -15,7 +15,7 @@ from robot_manipulator.sim.envs.cube_place import TABLE_Z
 
 
 def test_a_plain_rule_can_pick_and_place_with_the_commands():
-    row = episode((48000, 1.0))
+    row = episode((48000, 1.0, "rule", 0))
     assert row["success"] and row["error_mm"] < 20
 
 
