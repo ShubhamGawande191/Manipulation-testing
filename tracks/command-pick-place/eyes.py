@@ -12,7 +12,6 @@ import cv2
 import mujoco
 import numpy as np
 
-BIG = 9000  # px: larger is table or arm, a 9 cm object fills about 6000
 _sam, _last = None, (None, None)
 
 
@@ -61,17 +60,6 @@ def deepest(mask):
     d = cv2.distanceTransform(mask.astype(np.uint8), cv2.DIST_L2, 3)
     y, x = np.unravel_index(d.argmax(), d.shape)
     return int(x), int(y)
-
-
-def whole(mask, fore):
-    """Could this be one object: right size, one piece, few dents, not bare table?"""
-    size = np.count_nonzero(mask)
-    if not 20 < size < BIG or np.count_nonzero(mask & fore) < 0.5 * size:
-        return False
-    _, _, st, _ = cv2.connectedComponentsWithStats(mask.astype(np.uint8))
-    edge, _ = cv2.findContours(mask.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
-    hull = cv2.contourArea(cv2.convexHull(np.vstack(edge)))
-    return st[1:, cv2.CC_STAT_AREA].max() > 0.95 * size and size > 0.85 * hull
 
 
 def foreground(rgb, empty, area, thr=14):
@@ -167,16 +155,12 @@ class Eyes:
     def outline(self, rgb, uv, how):
         """(target outline, everything that changed since the empty table).
 
-        diff: the changed patch under the click. sam: the outline SAM scores highest. sam-pick:
-        the widest of its three that is one solid piece and not bare table; SAM's own favourite
-        is often only the top face."""
+        diff: the changed patch under the click. sam: the outline SAM scores highest."""
         fore = foreground(rgb, self.empty, self.area)
         if how == "diff":
             return blob(fore, uv), fore
         masks, score = sam_masks(rgb, uv)
-        ok = [k for k in range(3) if whole(masks[k], fore)] if how == "sam-pick" else []
-        k = max(ok, key=lambda k: masks[k].sum()) if ok else score.argmax()
-        return masks[k], fore
+        return masks[score.argmax()], fore
 
     def close(self):
         self.r.close()

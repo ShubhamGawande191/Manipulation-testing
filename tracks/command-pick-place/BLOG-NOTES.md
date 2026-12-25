@@ -539,3 +539,24 @@ even the perfect arm fell from 87 % (random:2) to 54 %. Two faults in my setup, 
 **Second run, same arms, same gates:** `bench.py pixels --objects random:4 --n 200 --seed 65000`, arm parked at 1.7 rad. Development on `random:3`,
 40 scenes: perfect 29, SAM + pick 30 clean. New prediction: loss under 5 points; the difference method 8-10 behind SAM + pick.
 Validity check first: perfect outlines at least 75 %, and no scene in which something moves with the arm still.
+
+### Second run: valid. One click and a photo cost 10 points; SAM earns its time; my pick rule does not
+
+n = 200 paired, `random:4`, seeds 65000-65199, simulation only. Validity: control at 86 % (75 % asked), nothing drifts with the arm still (0 of 40).
+
+| outline from | placed | placed, no neighbour moved | one-part objects | first outline good |
+|---|---|---|---|---|
+| simulator | 88 % [82-91] | **86 %** [80-90] | 82/89 | - |
+| empty-table difference | 64 % [57-70] | 62 % [56-69] | 51/89 | 48 % |
+| SAM, its favourite | 78 % [71-83] | **76 %** [69-81] | 75/89 | 79 % |
+| SAM + pick rule | 78 % [72-83] | 76 % [70-81] | 71/89 | 89 % |
+
+- **"Pixels are good enough": failed.** SAM + pick loses 9.5 points [3.5, 16] to perfect outlines, 11 won 30 lost, p = 0.004.
+- **SAM over the plain difference: passed.** +13.5 [6.5, 20.5], p = 0.0003. Shadows join neighbours into one patch.
+- **Pick rule: removed.** +0.5 [-4, 5.5] over SAM's favourite. It does give better outlines (89 against 79 % good) and that bought nothing: a top
+  face alone is often enough to grip by. Overlap with the true outline was the wrong thing to improve. (Code: commit cae6352.)
+- The 30 lost scenes: 9 simulator blow-ups, 6 a wrong object at a later look, 5 put down 20-33 mm from the goal and accepted, 3 a neighbour
+  moved, 7 three missed grips with mostly good outlines. **No stage holds more than 9 of 200**, so there is nothing here worth training for.
+- Predictions: loss under 5 points was wrong (9.5); difference 8-10 behind was too kind (13.5). Development on 40 seen scenes said "no loss".
+- My guess that tall objects cause the near misses is not supported: median location error 5.8 mm below 25 mm height, 5.2 mm above.
+- Blow-ups are 11-16 of 200 in every arm. They now cost more than any perception stage and are a fault of the simulation, not of the method.

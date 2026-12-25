@@ -234,7 +234,7 @@ class Cfg:
     room: str = "ignore"  # ignore | plan: choose grip and opening to miss the neighbours seen
     see: str = "truth"  # truth | centre | mask+height | mask | click
     park: float = 1.2  # rad, base angle while a photo is taken; at 1.2 the gripper hides a corner
-    eyes: str = "ideal"  # ideal outlines | from pixels: diff | sam | sam-pick (see eyes.py)
+    eyes: str = "ideal"  # ideal outlines | from pixels: diff | sam (see eyes.py)
     noise: float = 0.0  # m, extra detection error (sd per axis)
     aim: str = "pads"  # pads | tip: what is steered onto the object
     align: bool = True  # turn the jaws across the short side
@@ -958,7 +958,6 @@ PIXELS = {
     "perfect outlines": AROUND,
     "empty-table difference": replace(AROUND, eyes="diff"),
     "SAM": replace(AROUND, eyes="sam"),
-    "SAM + pick": replace(AROUND, eyes="sam-pick"),
 }
 # how large must the camera error get before location is the weak stage? (exploratory)
 BLUR = {f"{1000 * e:g} mm per axis": replace(EYES, noise=e) for e in (0.008, 0.012, 0.016)}

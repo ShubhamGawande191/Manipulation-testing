@@ -80,6 +80,10 @@ the grip, under the 15-point gate for training. Assumes 4 mm camera error; from 
 way down gives +18 points, a new photo after a miss +5.5. Retrying on the jaw encoder alone **lowers** it by 5.5: thin objects
 read as empty jaws and are let go.
 
+**One click and a photo (track `command-pick-place`, simulation, n = 200 paired):** 86 % clean with perfect outlines, 76 % with SAM 2.1 tiny, 62 % by
+subtracting the empty table. Better outlines did not give better picks. A first run was thrown out because the *control* had dropped to 54 %: some
+shapes toppled by themselves and the parked gripper stood in the picture (park at 1.7 rad). Look at the control before the comparison.
+
 **Clutter (track `command-pick-place`, 4 neighbours, random shapes, n = 200 paired):** placed without moving a neighbour: 62 %
 unaware, 87 % when the jaw angle and opening are planned around them, 91 % with no neighbours. The plain success rate (80 %)
 hid most of the damage: score what happens to the rest of the table too.

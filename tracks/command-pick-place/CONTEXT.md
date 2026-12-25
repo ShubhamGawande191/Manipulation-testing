@@ -51,5 +51,7 @@ whether learning (IL, then IL + RL) fixes that stage better than a fair scripted
    on the jaw encoder lower the rate. No training on single objects.
 6. Done: `bench.py clutter`, 4 neighbours 4-30 mm away, random shapes, n = 200. Placed with no neighbour moved: 62 % unaware, 87 %
    planning jaw angle and opening around them, 91 % with neighbours removed. No training on this scene.
-7. Next: real inputs. Real photos of the user's own objects: does a real segmenter give outlines good enough for the grip
-   rule, and how large is the camera error? Piles and objects that need a strategy: `tracks/agent-teleop`.
+7. Done: `bench.py pixels` (`eyes.py`: one click, a photo, a photo of the empty table), n = 200. Placed with no neighbour moved: 86 % with perfect
+   outlines, 76 % with SAM 2.1 tiny, 62 % with plain subtraction. Losses are spread over stages, none above 9 of 200: no training here.
+8. The user stays in simulation for now (2026-12-24; their objects are simple). Next: a scene where scripts have no answer, so that learning has
+   room. Real photos remain untested. Objects that need a strategy: `tracks/agent-teleop`.
