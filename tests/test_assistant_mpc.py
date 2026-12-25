@@ -54,3 +54,38 @@ def test_the_page_can_use_it_in_the_twin_only(tmp_path):
     assert isinstance(t.session, MpcSession)
     assert t.command({"do": "move", "x": 220, "y": 0, "z": 90})["result"] == "arrived"
     t.close()
+
+
+@pytest.mark.parametrize("plan", [True, False])
+def test_chase_puts_the_cube_on_a_point_that_moves(plan):
+    s = MpcSession(SimScene(48741, fault={"slide": "place"}))
+    scene, env = s.scene, s.scene.env
+    ticks = [0]
+    tick = s._tick
+
+    def counted(q):
+        tick(q)
+        ticks[0] += 1
+
+    s._tick = counted
+    x, y = 1e3 * env.cube()[:2]
+    s.command({"do": "aside"})
+    s.command({"do": "grip", "width": 50})
+    for turn in np.degrees(env.yaw_est) + [0, 90]:
+        if s.command({"do": "move", "x": x, "y": y, "z": 60, "turn": turn})["result"] == "arrived":
+            break
+    s.command({"do": "move", "x": x, "y": y, "z": 10, "speed": 30})
+    s.command({"do": "grip", "close": True})
+    assert s.command({"do": "move", "by": [0, 0, 60]})["jaw_gap_mm"] > 12
+
+    def aim(t):  # exact, so only the moving is tested
+        a = scene.clock * scene._turn + (t - ticks[0] / 50) * scene._turn * 50
+        c, si = np.cos(a), np.sin(a)
+        return scene._hub + np.array([[c, -si], [si, c]]) @ scene._spoke
+
+    near = 1e3 * aim(ticks[0] / 50 + 1)  # `chase` keeps the pitch this move settles on
+    assert s.command({"do": "move", "x": near[0], "y": near[1], "z": 60})["result"] == "arrived"
+    assert s.chase(aim, lambda: ticks[0] / 50, 0.012, -1.25, plan=plan) == "arrived"
+    s.command({"do": "move", "by": [0, 0, 60]})
+    out = s.command({"do": "done"})
+    assert out["success"] and out["error_mm"] < 12, out

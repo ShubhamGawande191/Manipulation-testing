@@ -36,6 +36,7 @@ FAST = 200.0  # mm/s, empty hand, both ends high (the rule swings joints about a
 FLOOR = 0.001  # m above the table
 OFFSET_MAX = 0.008  # m of sag the feedback may take out: more means something is in the way
 W_POS, W_PITCH, W_PITCH_END, W_ROLL, W_JERK = 1.0, 0.02, 1.0, 0.3, 0.5  # per mm^2 or deg^2
+LEAD = 0.10  # s the motors trail the command: a moving target is aimed at this much ahead
 W_SLACK = 2000.0  # per mm of table or post
 
 
@@ -284,6 +285,71 @@ class MpcSession(Session):
                 stuck += 1
                 if stuck * DT > 2.0:
                     return "unreachable: stuck on the way"
+
+    def chase(self, aim, now, low, grip, high=0.06, speed=0.1, sink=0.03, plan=True):
+        """Follow a moving target, come down on it when above it, set the gripper to ``grip`` (rad)
+        without stopping, go up again. ``aim(t)``: where it will be (m, xy), ``now()``: seconds,
+        ``low`` and ``high``: fingertip heights above the table, ``sink``: m/s down. ``plan=False``
+        sends the next point straight through inverse kinematics instead: what is left when the
+        planner is taken away."""
+        arm, ph, roll = self.arm, self.pitch, float(self.arm.cmd[4])
+        last, guess = np.zeros(5), np.tile(arm.cmd[:5], (N, 1))
+        told = deque([arm.tip(arm.cmd)], maxlen=int(HZ * DELAY))
+        lag0, begun, down, shut, height = self._behind(told), now(), False, 0, high
+        while True:
+            if now() - begun > 30:
+                return "unreachable: never got above it"
+            here = self._here()
+            miss = np.linalg.norm(arm.tip()[:2] - aim(now()))
+            down = miss < (0.012 if down else 0.005)
+            height = max(low, height - sink * DT) if down or shut else min(high, height + 0.03 * DT)
+            target, p = np.empty((N, 3)), here.copy()
+            for k in range(N):
+                gap = aim(now() + LEAD + (k + 1) * DT) - p[:2]
+                p[:2] += gap * min(1.0, speed * DT / max(np.linalg.norm(gap), 1e-9))
+                drop = sink * DT * k if down or shut else -0.03 * DT * k
+                p[2] = TABLE_Z + np.clip(height - drop, low, high)
+                target[k] = p
+            if plan:
+                out = self.planner.plan(
+                    arm.cmd,
+                    last,
+                    guess,
+                    target - self.offset,
+                    np.full(N, ph),
+                    np.full(N, roll),
+                    np.full(N, W_PITCH_END),
+                    TABLE_Z + FLOOR - self.offset[2],
+                    [],
+                )
+                step = None if out is None else out[0]
+            else:
+                for tilt in np.radians([0, -4, 4, -8, 8, -14, 14, -20, 20]):
+                    step = arm.ik.solve(target[0] - self.offset, ph + tilt, roll, arm.cmd, 0.05)
+                    if step is not None:  # slow all joints alike, so the direction stays right
+                        far = np.abs(step[:5] - arm.cmd[:5]).max() / (arm.step_max * TICKS)
+                        step = arm.cmd + (step - arm.cmd) / max(1.0, far)
+                        break
+            if step is None:
+                return "unreachable: it left the area the arm can reach"
+            level = arm.tip(arm.cmd)[2] + self.offset[2] - TABLE_Z
+            if shut or (down and level < low + 0.002):
+                shut += 1
+            begin = arm.cmd.copy()
+            for i in range(TICKS):
+                q = np.r_[begin[:5] + (i + 1) / TICKS * (step[:5] - begin[:5]), begin[5]]
+                self._tick(np.r_[q[:5], grip if shut else begin[5]])
+                told.append(arm.tip(arm.cmd))
+                if self._behind(told) - lag0 > LAG_STOP:
+                    self._hold(np.r_[arm.q[:5], arm.cmd[5]])
+                    return "resistance"
+            if shut >= 3 and abs(arm.cmd[5] - grip) < 0.02:  # closed on it, or let go
+                for _ in range(25):
+                    self._tick(np.r_[arm.cmd[:5], grip])
+                return "arrived"
+            last = arm.cmd[:5] - begin[:5]
+            if plan:
+                guess = np.vstack([out[1:], 2 * out[-1] - out[-2]])
 
     def _hold(self, q):
         for _ in range(15):

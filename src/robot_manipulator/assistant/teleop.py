@@ -83,10 +83,15 @@ class SimScene:
         # What a study makes wrong without telling the driver: friction and grip_force ranges as in
         # CubeDR, camera_mm = the workspace camera was nudged sideways, bump_mm = someone pushes the
         # cube once, the first time the fingertip comes down to it, wrist_mm = the wrist camera was
-        # knocked sideways, in its picture's right and up directions. post_mm: a fixed
-        # post halfway between cube and ring, which are then at least so far apart.
+        # knocked sideways, in its picture's right and up directions. post_mm: a fixed post halfway
+        # between cube and ring, which are then at least so far apart. slide: "place" or "cube" goes
+        # round in a circle (`slide_mm` radius, `slide_speed` mm/s) until the cube is let go, or
+        # until a finger touches it.
         fault = dict(fault or {})
         apart = 1e-3 * fault.pop("post_mm", 0.0)
+        self.slide, self.clock = fault.pop("slide", None), 0
+        radius = 1e-3 * fault.pop("slide_mm", 40.0)
+        self._turn = 1e-3 * fault.pop("slide_speed", 20.0) / radius / HZ  # rad per tick
         shift = 1e-3 * np.array(fault.pop("camera_mm", (0.0, 0.0)))
         self.bump = 1e-3 * np.array(fault.pop("bump_mm", (0.0, 0.0)))
         knock = 1e-3 * np.array(fault.pop("wrist_mm", (0.0, 0.0)))
@@ -95,6 +100,11 @@ class SimScene:
         self.touched, self.post = False, None
         if apart:
             self._stand_post(seed, apart)
+        if self.slide:
+            start = self.env.place if self.slide == "place" else self.env.cube()[:2]
+            middle = np.array([np.mean(AREA_X), np.mean(AREA_Y)]) - start
+            self._spoke = -radius * middle / np.linalg.norm(middle)
+            self._hub = start - self._spoke
         shift = shift - self.env.shared  # plus this scene's ordinary calibration error
         self.env.model.cam_pos[self.env.model.camera("workspace_cam").id][:2] += shift
         wrist = self.env.model.camera("wrist_cam").id
@@ -102,6 +112,7 @@ class SimScene:
         mujoco.mju_quat2Mat(axes, self.env.model.cam_quat[wrist])
         self.env.model.cam_pos[wrist] += axes.reshape(3, 3)[:, :2] @ knock
         self.cam = WorkspaceCamera.from_config()
+        self._shift = shift
         self.place_px = self.cam.project([[*(self.env.place - shift), TABLE_Z]])[0]
         servos = OffsetServos(self.env.be, self.env._bias_q)
         self.arm = RigArm(live=False, backend=servos, max_vel=max_vel)
@@ -125,15 +136,20 @@ class SimScene:
         self.post = dict(xy=spots.mean(0) + self.env.shared, radius=radius, height=height)
 
     def pictures(self) -> dict:
+        return {"workspace": self.env.photo(self.cam), "wrist": self.wrist()}
+
+    def wrist(self) -> np.ndarray:
         m, d = self.env.model, self.env.data
         if self._wrist is None:
             self._wrist = mujoco.Renderer(m, 360, 480)
         mujoco.mj_forward(m, d)
         self._wrist.update_scene(d, camera="wrist_cam")
-        return {"workspace": self.env.photo(self.cam), "wrist": self._wrist.render()}
+        return self._wrist.render()
 
     def tick(self):
         self.top = max(self.top, self.env.cube()[2])
+        if self.slide:
+            self._slide()
         if self.post and not self.touched:
             d = self.env.data
             self.touched = bool((d.contact.geom[: d.ncon] == self._post).any())
@@ -143,14 +159,35 @@ class SimScene:
             self.env.data.qpos[a : a + 2] += away
             self.bump[:] = 0
 
-    def judge(self) -> dict:
-        """The simulator's own check. The caller sees it only after saying it is done."""
-        m, d, env = self.env.model, self.env.data, self.env
-        cube, rest = env.cube(), TABLE_Z + env.side / 2
-        err = 1e3 * float(np.linalg.norm(cube[:2] - env.place))
+    def _held(self) -> bool:
+        m, d = self.env.model, self.env.data
         pairs = [{m.geom_bodyid[c.geom1], m.geom_bodyid[c.geom2]} for c in d.contact[: d.ncon]]
         fingers = {m.body(f"pinc_{s}_{p}").id for s in ("left", "right") for p in ("finger", "arm")}
-        held = any(m.body("cube").id in p and p & fingers for p in pairs)
+        return any(m.body("cube").id in p and p & fingers for p in pairs)
+
+    def _slide(self):
+        lifted = self.top > TABLE_Z + self.env.side / 2 + 0.03
+        if self._held() if self.slide == "cube" else lifted and not self._held():
+            self.slide = None  # it stays where it is from now on
+            return
+        self.clock += 1
+        a = self.clock * self._turn
+        c, s = np.cos(a), np.sin(a)
+        spoke = np.array([[c, -s], [s, c]]) @ self._spoke
+        if self.slide == "place":
+            self.env.place = self._hub + spoke
+            self.place_px = self.cam.project([[*(self.env.place - self._shift), TABLE_Z]])[0]
+        else:
+            d, i, j = self.env.data, self.env._qa, self.env._da
+            d.qpos[i : i + 2] = self._hub + spoke
+            d.qvel[j : j + 2] = self._turn * HZ * np.array([-spoke[1], spoke[0]])
+
+    def judge(self) -> dict:
+        """The simulator's own check. The caller sees it only after saying it is done."""
+        env = self.env
+        cube, rest = env.cube(), TABLE_Z + env.side / 2
+        err = 1e3 * float(np.linalg.norm(cube[:2] - env.place))
+        held = self._held()
         return dict(
             success=bool(err < 20 and abs(cube[2] - rest) < 0.004 and not held),
             error_mm=round(err, 1),
