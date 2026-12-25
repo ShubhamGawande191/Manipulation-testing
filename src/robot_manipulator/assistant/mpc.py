@@ -28,6 +28,7 @@ from robot_manipulator.assistant.teleop import DELAY, GAP, HZ, LAG_STOP, SWING_Z
 from robot_manipulator.rig.arm import GRIP_CLOSED, GRIP_OPEN
 from robot_manipulator.rig.scripted import PITCHES, roll_for
 from robot_manipulator.sim.envs.cube_place import TABLE_Z
+from robot_manipulator.sim.model import JOINTS
 
 N, TICKS = 12, 4  # steps ahead, control ticks per step
 DT = TICKS / HZ  # s
@@ -42,6 +43,7 @@ LOW = 0.03  # m above the table: below this the hand or what it holds may be tou
 W_POS, W_PITCH, W_PITCH_END, W_ROLL, W_JERK = 1.0, 0.02, 1.0, 0.3, 0.5  # per mm^2 or deg^2
 RISE = 0.04  # m/s the hand may rise or sink while the jaws move
 LEAD = 0.10  # s the motors trail the command: a moving target is aimed at this much ahead
+DEG2 = np.degrees(1.0) ** 2
 W_SLACK = 2000.0  # per mm of table or post
 
 
@@ -73,24 +75,42 @@ class Planner:
     def __init__(self, fk, lo, hi, max_vel):
         self.fk, self.lo, self.hi, self.step = fk, lo[:5], hi[:5], max_vel * DT
         self.ms = []
-        first = sp.kron(sp.eye(N), sp.eye(5))
-        self.D = (first - sp.kron(sp.eye(N, k=-1), sp.eye(5))).tocsc()  # joint steps
-        self.DD = (self.D @ self.D).tocsc()  # change of joint steps
-        self.eye = first.tocsc()
-        self.pitch = sp.kron(sp.eye(N), [[0, 1, 1, 1, 0]]).tocsc()
-        self.roll = sp.kron(sp.eye(N), [[0, 0, 0, 0, 1]]).tocsc()
+        self.joints = [fk.m.joint(name).id for name in JOINTS[:4]]
+        self.D = np.eye(5 * N) - np.eye(5 * N, k=-5)  # joint steps
+        self.DD = self.D @ self.D  # change of joint steps
+        self.w_roll, self.w_jerk = DEG2 * W_ROLL, DEG2 * W_JERK
+        self.steady = self.w_jerk * self.DD.T @ self.DD  # what never changes in the cost
+        self.steady[range(4, 5 * N, 5), range(4, 5 * N, 5)] += self.w_roll
+        self.shapes = {}
+
+    def _shape(self, m):
+        """The two sparse matrices with ``m`` soft rows per step, and where their numbers go.
+        Only the numbers change from plan to plan; building the matrices anew took most of the
+        time."""
+        if m not in self.shapes:
+            n, ns, blocks = 5 * N, m * N, np.kron(np.eye(N), np.ones((5, 5)))
+            some = np.triu((self.steady != 0) | (blocks != 0))
+            P = sp.block_diag([sp.csc_matrix(some.astype(float)), 1e-3 * sp.eye(ns)], format="csc")
+            soft = np.kron(np.ones((m, 1)), np.kron(np.eye(N), np.ones((1, 5))))
+            fixed = np.vstack([np.eye(n), self.D, self.DD])
+            left = np.vstack([fixed, 2.0 * soft, np.zeros((ns, n))])
+            right = np.vstack([np.zeros((3 * n, ns)), np.eye(ns), np.eye(ns)])
+            A = sp.csc_matrix(np.hstack([left, right]))
+            col = np.repeat(np.arange(n + ns), np.diff(A.indptr))
+            at = (A.indices >= 3 * n) & (A.indices < 3 * n + ns) & (col < n)
+            row, col = A.indices[at] - 3 * n, col[at]
+            j, i = np.nonzero(some.T)  # upper triangle, column by column, as in P
+            self.shapes[m] = P, (i, j), A, at, (row // N, row % N, col % 5)
+        return self.shapes[m]
 
     def points(self, qs):
-        """Fingertip and its 3x5 slope at each joint vector."""
-        p, jac = np.empty((N, 3)), np.empty((N, 3, 5))
+        """Fingertip and its 3x5 slope at each joint vector: a turning joint moves the fingertip
+        at right angles to its axis and to the lever between them."""
+        p, jac = np.empty((N, 3)), np.zeros((N, 3, 5))  # roll turns about the fingertip
         for k, q in enumerate(qs):
-            q = np.r_[q, 0.0]
-            p[k] = self.fk.tip(q)
-            for j in range(4):  # roll turns about the fingertip
-                moved = q.copy()
-                moved[j] += 1e-5
-                jac[k, :, j] = (self.fk.tip(moved) - p[k]) / 1e-5
-            jac[k, :, 4] = 0
+            p[k] = self.fk.tip(np.r_[q, 0.0])  # also puts the model in this pose
+            axis, anchor = self.fk.d.xaxis[self.joints], self.fk.d.xanchor[self.joints]
+            jac[k, :, :4] = np.cross(axis, p[k] - anchor).T
         return p, jac
 
     def plan(self, q, last, guess, target, pitch, roll, w_pitch, floor, posts):
@@ -99,20 +119,20 @@ class Planner:
         (xy, distance to keep, top height)."""
         t0 = time.perf_counter()
         p, jac = self.points(guess)
-        J = sp.block_diag(list(jac), format="csc")
-        free = p.ravel() - J @ guess.ravel()  # fingertip = free + J q
-        deg = np.degrees(1.0)
+        free = p - np.einsum("kij,kj->ki", jac, guess)  # fingertip = free + J q
         q0, step0 = np.r_[q[:5], np.zeros(5 * (N - 1))], np.r_[last, np.zeros(5 * (N - 1))]
         # DD q = joint step changes, with the known q and last step moved to the right side
         known = self.D @ q0 + step0
-        rows = [
-            (1e6 * W_POS * np.ones(3 * N), J, target.ravel() - free),
-            (deg**2 * w_pitch, self.pitch, pitch),
-            (deg**2 * W_ROLL * np.ones(N), self.roll, roll),
-            (deg**2 * W_JERK * np.ones(5 * N), self.DD, known),
-        ]
-        P = sum(A.T @ sp.diags(w) @ A for w, A, _ in rows)
-        c = -sum(A.T @ (w * b) for w, A, b in rows)
+        lean = np.array([0.0, 1, 1, 1, 0])
+        pull = 1e6 * W_POS * np.einsum("kji,kj->ki", jac, target - free)
+        pull += DEG2 * (w_pitch * pitch)[:, None] * lean
+        pull[:, 4] += self.w_roll * roll
+        c = -(pull.ravel() + self.w_jerk * self.DD.T @ known)
+        cost = self.steady.reshape(N, 5, N, 5).copy()
+        k = np.arange(N)
+        cost[k, :, k, :] += 1e6 * W_POS * np.einsum("kli,klj->kij", jac, jac)
+        cost[k, :, k, :] += DEG2 * w_pitch[:, None, None] * np.outer(lean, lean)
+        cost = cost.reshape(5 * N, 5 * N)
         # soft rows: normal . fingertip >= limit - slack
         normals, limits = [np.tile([0.0, 0.0, 1.0], (N, 1))], [np.broadcast_to(floor, N)]
         for xy, keep, top in posts:
@@ -122,28 +142,19 @@ class Planner:
             normals.append(np.c_[away, np.zeros(N)])
             limits.append(np.where(p[:, 2] > top, -1.0, away @ xy + keep))
         m = len(normals)
-        soft = sp.vstack([sp.block_diag([n[None] for n in block]) @ J for block in normals])
-        limit = np.concatenate(limits) - np.concatenate(
-            [np.einsum("ij,ij->i", block, free.reshape(N, 3)) for block in normals]
-        )
+        normals = np.array(normals)
+        soft = np.einsum("mki,kij->mkj", normals, jac)
+        limit = np.concatenate(limits) - np.einsum("mki,ki->mk", normals, free).ravel()
         ns = m * N
         step, acc = self.step * np.ones(5 * N), ACC * DT**2 * np.ones(5 * N)
-        Z = sp.csc_matrix((5 * N, ns))
-        A = sp.vstack(
-            [
-                sp.hstack([self.eye, Z]),
-                sp.hstack([self.D, Z]),
-                sp.hstack([self.DD, Z]),
-                sp.hstack([1e3 * soft, sp.eye(ns)]),  # slack in mm
-                sp.hstack([sp.csc_matrix((ns, 5 * N)), sp.eye(ns)]),
-            ],
-            format="csc",
-        )
+        P, upper, A, at, where = self._shape(m)
+        P.data[: len(upper[0])] = cost[upper]
+        A.data[at] = 1e3 * soft[where]  # slack in mm
         low = np.r_[np.tile(self.lo, N), q0 - step, known - acc, 1e3 * limit, np.zeros(ns)]
         high = np.r_[np.tile(self.hi, N), q0 + step, known + acc, np.full(2 * ns, np.inf)]
         solver = osqp.OSQP()
         solver.setup(
-            sp.triu(sp.block_diag([P, 1e-3 * sp.eye(ns)]), format="csc"),
+            P,
             np.r_[c, np.full(ns, W_SLACK)],
             A,
             low,

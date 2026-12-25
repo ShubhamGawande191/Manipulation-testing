@@ -37,6 +37,35 @@ def test_every_planned_step_keeps_the_limits(cap):
         assert np.abs(first - q - last).max() <= ACC * DT**2 * 1.05
 
 
+def test_the_slopes_are_those_of_the_arm():
+    planner = MpcSession(SimScene(48605)).planner
+    qs = np.random.default_rng(0).uniform(planner.lo, planner.hi, (12, 5))
+    p, jac = planner.points(qs)
+    for j in range(4):
+        moved = [planner.fk.tip(np.r_[q + 1e-6 * np.eye(5)[j], 0.0]) for q in qs]
+        assert np.allclose((moved - p) / 1e-6, jac[:, :, j], atol=1e-5)
+
+
+def test_a_plan_does_not_depend_on_the_plans_before_it():
+    """The matrices are kept and only refilled: nothing of an earlier plan may stay in them."""
+
+    def plan(planner, q, target, posts):
+        flat = np.zeros(12)
+        guess = np.tile(q, (12, 1))
+        goal = np.tile(target, (12, 1))
+        floor = TABLE_Z + 0.003
+        return planner.plan(q, np.zeros(5), guess, goal, flat + 1.4, flat, flat + 1, floor, posts)
+
+    q = MpcSession(SimScene(48605)).arm.cmd[:5]
+    here = MpcSession(SimScene(48605)).arm.tip()
+    post = [(here[:2] + [0.0, 0.07], 0.06, 0.3)]
+    jobs = [([0.01, 0, 0], []), ([0, 0.02, 0], post), ([0, 0, -0.02], []), ([0, -0.01, 0], post)]
+    used = MpcSession(SimScene(48605)).planner
+    for by, posts in jobs + jobs[::-1]:
+        fresh = MpcSession(SimScene(48605)).planner
+        assert np.array_equal(plan(used, q, here + by, posts), plan(fresh, q, here + by, posts))
+
+
 def test_routes_keep_clear_or_say_so():
     s = MpcSession(SimScene(48605))
     start, goal = np.array([0.22, -0.17, 0.03]), np.array([0.22, 0.17, 0.03])
