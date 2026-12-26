@@ -25,6 +25,7 @@ Things that somebody moves, takes away or wants elsewhere: a chain of small skil
 `issues/009-reactive-pick-and-place.md`). How hard to squeeze and what not to touch: `issues/010-handle-with-care.md`.
 A finger that lands on the thing: open the jaws fully and try the same spot again; cleverer ways did not help (`feel.py`, `issues/012-feel-shift-retry.md`).
 Plans take 2 ms instead of 7 (`issues/013-faster-planning.md`).
+Small stones slip because the hand stops too high, not because the grip is badly chosen: an optional low close, twin only (`issues/014-slipping-grips.md`).
 Then: handing it over to a person (after pick and place holds on the real arm).
 
 ## Parts (the longer plan)

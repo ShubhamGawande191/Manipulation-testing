@@ -2,6 +2,7 @@
 id: agent-teleop/014
 status: open
 opened: 2026-12-25
+waits_for: told against measured height on the real arm
 ---
 # Small stones slip out of the jaws: choose the grip better, or hold them better?
 
@@ -52,3 +53,37 @@ Gate 1 **pass**, gate 2 **fail**, gates 3 and 4 **pass**. So not the normal way 
 ## Second test (written before it ran): low only for things under 28 mm
 Same comparison, new scenes. 5. Ten families, shifted twin, 85300-85499: interval above 0. 6. Ten families, training twin, 85500-85599: interval above -3 points.
 7. Not more than 5 runs more over 5 N in 5 and 6 together. If all pass, `low` becomes the chain's normal way for the script in the twin.
+
+| scenes | before | low | difference | press over 5 N |
+|---|---|---|---|---|
+| 5. ten families, shifted, n 200 | 104 | 120 | +8 [2.5, 14], 26 won, 10 lost | 0, 6 |
+| 6. ten families, training, n 100 | 93 | 92 | -1 [-5, 3], 2 won, 3 lost | 8, 11 |
+
+Gate 5 **pass**, gate 6 **fail**, gate 7 **fail** (9 more). So `low` stays an option and is not the default. Gate 6 was also too tight for 100 scenes: one with
+no difference at all but five changed results would hardly pass. That is a fault of the plan, not a reason to pass it.
+
+## Would better sight of the shape help? (the GG-CNN and AnyGrasp question)
+Every grip tried by brute force: 32 gems (48600-48631), 18 grips each, shifted twin with a perfect camera, fingers low. 191 of 571 grips hold, and
+31 of 32 gems have at least one that does. The grip ranked first holds: at random 34 %, by outline (`grips`) 59 %, by a rule with perfect depth from above 62 %, by a rule with the
+whole true shape 59 %. Depth against outline: +3 points [-9, 16]. So our rule loses little by not having depth: the half that cradles a stone faces the table, and no camera
+above sees it. Limits: tuning scenes, gems only, and the depth rules are ours (slope of the sides under the pads). The step from 59 to 97 % is there to be won, by
+a learned score or simply by trying the next grip.
+
+What others did, from the papers:
+| | needs | size, time | on a real arm | but |
+|---|---|---|---|---|
+| GG-CNN, 1804.05172 | depth | 62 k weights, 6 ms (GTX 1070) | 84 % and 92 % | nothing lower than 15 mm |
+| GR-ConvNet, 1909.04810 | RGB-D, or RGB alone | 1.9 M, 20 ms | 95 % and 93 %, with depth | RGB alone only on the data set, where a grip counts when its rectangle overlaps |
+| AnyGrasp, 2212.08333 | depth points | 100 + 80 ms (RTX 2060) | 93 % | table tennis rubber on the fingers; a compiled library with a key per machine, no licence file |
+| OptiGrasp, 2409.19494 | RGB | ViT-B | 82 % | suction, not jaws |
+| MG-Grasp, 2603.16270 | RGB, 4 views, known cameras | 2.1 s (RTX 4090) | 35 of 40 | slow; round and shiny things fail |
+
+Their percentages cannot be compared with each other or with ours: other things, other grippers. Taken from them: nothing new to run now. `grips` already centres the jaws,
+prefers the middle and checks room for the fingers, which is what AnyGrasp does after its network. GR-ConvNet's size with RGB alone is the one to try when things
+lie close together or the outline misleads; it must beat `grips` on held things, not on overlap.
+
+## What stays
+- `Session.close_low`, `Chain(low=True)` and the driver `low` in `reactive.py`: optional, twin only, refused on the real arm.
+- Next: measure the real height error. If the hand stops within about 3 mm of what it was told, delete all of this. If it stops 10 mm high, tune the
+  hover height against the scale readings and test again.
+- Larger than slipping in the shifted twin now: "closed on nothing" again and again, also on bottles (10 of 25 placed), which the height does not explain.

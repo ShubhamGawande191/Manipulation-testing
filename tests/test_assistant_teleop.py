@@ -85,6 +85,8 @@ def test_live_scene_uses_the_supervised_arm_and_latches(drive, tmp_path):
         t.command({"do": "reset", "seed": 1})
     t.command({"do": "reset", "place_px": [437, 277]})
     assert isinstance(t.session.scene, LiveScene)
+    with pytest.raises(ValueError, match="twin only"):
+        t.command({"do": "grip", "close": True, "low": True})
     assert t.command({"do": "move", "by": [0, 0, -10]})["result"] == "arrived"
     t.command({"do": "stop"})
     assert panel.aborted

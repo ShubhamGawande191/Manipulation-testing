@@ -45,11 +45,9 @@ def rise(s, mm):
     return r
 
 
-def pick(s, pts, height, tries=4, wide=False, low_=False, other=False):
+def pick(s, pts, height, tries=4, wide=False):
     """Pick with up to ``tries`` attempts from one look. ``wide``: jaws fully open from the first
-    try on, for a thing with nothing beside it. ``low_``: close just above the table. ``other``:
-    after a grip that slipped take another one. Returns (what happened, where it was gripped)."""
-    deep = {"low": True} if low_ else {}
+    try on, for a thing with nothing beside it. Returns (what happened, where it was gripped)."""
     high, said, at = max(60.0, 1e3 * height + 25), "no grip in reach", None
     ways = different(grips(pts, (pts.min(0) + pts.max(0)) / 2))
     for n in range(tries):
@@ -66,18 +64,15 @@ def pick(s, pts, height, tries=4, wide=False, low_=False, other=False):
                 break
         else:
             return said, at
-        rest = [w for w in ways if w is not way]
-        ways, at = [way] + (rest if other else []), xy
+        ways, at = [way], xy  # stay with the grip that can be reached
         r = s.command({**to, "z": low(height), "speed": 40})["result"]
         if r == "arrived":
-            shut, z = s.command({"do": "grip", "close": True, **deep})["jaw_gap_mm"], s.arm.tip()[2]
+            shut, z = s.command({"do": "grip", "close": True})["jaw_gap_mm"], s.arm.tip()[2]
             rise(s, 60)
             if s.state()["jaw_gap_mm"] > 3:
                 up = s.arm.tip()[2] - z > 0.04
                 return ("picked" if up else "held, but it does not come up"), at
             said = "slipped" if shut > 3 else "closed on nothing"
-            if other and rest:
-                ways = [*rest, way]
         else:
             said = f"down: {r}"
             rise(s, high - 1e3 * (s.arm.tip()[2] - TABLE_Z))
@@ -87,7 +82,7 @@ def pick(s, pts, height, tries=4, wide=False, low_=False, other=False):
 def episode(job):
     import gc
 
-    seed, tries, first, mover, close, twin, off, families = job
+    seed, tries, first, mover, twin, off, families = job
     gc.collect()
     family = families[np.random.default_rng([seed, 5]).integers(len(families))]
     r = np.random.default_rng([seed, 7])
@@ -99,12 +94,12 @@ def episode(job):
     s = (MpcSession if mover == "mpc" else Session)(scene)
     pts, height = outline(scene)
     try:
-        said, _ = pick(s, pts, height, tries, first == "wide", "low" in close, "other" in close)
+        said, _ = pick(s, pts, height, tries, first == "wide")
         ok = held_up(scene)
     except (RuntimeError, ValueError) as exc:
         said, ok = f"error: {exc}", False
-    return dict(seed=seed, tries=tries, first=first, mover=mover, close=close, twin=twin, off=off,
-                said=said, success=bool(ok), thing=scene.env.thing.name, seconds=s.ticks / HZ,
+    return dict(seed=seed, tries=tries, first=first, mover=mover, twin=twin, off=off, said=said,
+                success=bool(ok), thing=scene.env.thing.name, seconds=s.ticks / HZ,
                 press_n=float(scene.press))  # fmt: skip
 
 
@@ -116,24 +111,20 @@ def main():
     p.add_argument("--first", nargs="+", default=["fitted"], choices=["fitted", "wide"])
     p.add_argument("--families", nargs="+", default=TRAIN + HELD_OUT)
     p.add_argument("--mover", nargs="+", default=["mpc"])
-    p.add_argument("--close", nargs="+", default=["high"],
-                   choices=["high", "low", "other", "low-other"])  # fmt: skip
     p.add_argument("--twin", default="shifted")
     p.add_argument("--off", type=float, default=10)
     p.add_argument("--workers", type=int, default=4)
     p.add_argument("--out")
     a = p.parse_args()
     seeds = range(a.start, a.start + a.n)
-    ways = [
-        (h, f, m, c) for m in a.mover for c in a.close for f in a.first for h in a.tries
-    ]
+    ways = [(h, f, m) for m in a.mover for f in a.first for h in a.tries]
     jobs = [(s, *w, a.twin, a.off, a.families) for s in seeds for w in ways]
     rows = spread(episode, jobs, a.workers)
     if a.out:
         with open(a.out, "w") as f:
             json.dump(rows, f)
     for w in ways:
-        v = [r for r in rows if (r["tries"], r["first"], r["mover"], r["close"]) == w]
+        v = [r for r in rows if (r["tries"], r["first"], r["mover"]) == w]
         ok, t = sum(r["success"] for r in v), np.median([r["seconds"] for r in v])
         why = dict(Counter(r["said"][:30] for r in v if not r["success"]))
         hard = sum(r["press_n"] > 5 for r in v)

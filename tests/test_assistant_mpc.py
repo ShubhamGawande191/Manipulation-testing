@@ -207,3 +207,29 @@ def test_fingers_hang_lower_half_open_and_tilted():
         return 1e3 * s.fingers.drop(np.r_[q[:5], -gap / 40])
 
     assert drop(90, 2) < 1 and 4 < drop(90, 30) < 6 and 9 < drop(80, 60) < 12
+
+
+@pytest.mark.parametrize("kind", [Session, MpcSession])
+def test_closing_low_gets_down_where_sticking_motors_stop_short(kind):
+    """Issue 014: joints that stick leave the hand millimetres above where it was told to go."""
+    lowest = {}
+    for low in (False, True):
+        scene = SimScene(48901, twin="shifted_exact")
+        s = kind(scene)
+        at = {"do": "move", "x": 220, "y": 60, "pitch": 90, "turn": 0}  # away from the cube
+        s.command({**at, "z": 60})
+        s.command({"do": "grip", "width": 40})
+        assert s.command({**at, "z": 6, "speed": 40})["result"] == "arrived"
+        seen, tick = [], s._tick
+
+        def watched(q, tick=tick, s=s, seen=seen):
+            tick(q)
+            seen.append(1e3 * (s.arm.tip()[2] - TABLE_Z - s.fingers.drop(s.arm.q)))
+
+        s._tick = watched
+        s.command({"do": "grip", "close": True, **({"low": True} if low else {})})
+        lowest[low] = min(seen)
+        assert scene.press == 0
+        s.command({"do": "move", "by": [0, 0, 60]})
+        assert 1e3 * (s.arm.tip()[2] - TABLE_Z) > 40  # and it still lifts from there
+    assert 0 < lowest[True] < 3 < lowest[False]

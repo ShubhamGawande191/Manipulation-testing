@@ -4,6 +4,14 @@ Dated entries: what we tried, what came out (with n and intervals), what was wro
 decided what we did. This is the raw material for the blog posts; the runbook holds the procedures,
 `.colony/tasks.yaml` holds what's next. Negative results and our own mistakes go in here too.
 
+## 2026-12-26 (slipping stones: the hand was too high)
+
+It looked like bad grip choice, and we were about to ask for a grasp network. Contact by contact it was height: joints that stick stop the hand up to 13 mm
+above where it was told, so the jaws meet the upper half of a stone and squeeze it out (agent-teleop issue 014, twin only). Closing just above the table by the
+encoders: stones 11 to 46 of 100 placed, ten families 104 to 120 of 200 (+8 [2.5, 14]) in the shifted twin; nothing gained in the training twin (93, 92 of 100) and 9 more
+runs that press the table, so by our own gates it is not the default. Lessons: look at the contacts before choosing a model; count a thing as lost only after checking that the
+lift really came up (a first count was wrong for that reason); a margin of 3 points needs more than 100 scenes.
+
 ## 2026-12-25 (targets that move: look again, no need to plan)
 
 A cube or a "here" that moves on a circle at 20 mm/s while the arm moves (agent-teleop issue 007, twin only). Aiming once at the predicted place: 0/40 on
