@@ -4,6 +4,39 @@ Dated entries: what we tried, what came out (with n and intervals), what was wro
 decided what we did. This is the raw material for the blog posts; the runbook holds the procedures,
 `.colony/tasks.yaml` holds what's next. Negative results and our own mistakes go in here too.
 
+## 2026-12-26 (slipping stones: the hand was too high)
+
+It looked like bad grip choice, and we were about to ask for a grasp network. Contact by contact it was height: joints that stick stop the hand up to 13 mm
+above where it was told, so the jaws meet the upper half of a stone and squeeze it out (agent-teleop issue 014, twin only). Closing just above the table by the
+encoders: stones 11 to 46 of 100 placed, ten families 104 to 120 of 200 (+8 [2.5, 14]) in the shifted twin; nothing gained in the training twin (93, 92 of 100) and 9 more
+runs that press the table, so by our own gates it is not the default. Lessons: look at the contacts before choosing a model; count a thing as lost only after checking that the
+lift really came up (a first count was wrong for that reason); a margin of 3 points needs more than 100 scenes.
+
+## 2026-12-25 (targets that move: look again, no need to plan)
+
+A cube or a "here" that moves on a circle at 20 mm/s while the arm moves (agent-teleop issue 007, twin only). Aiming once at the predicted place: 0/40 on
+the "here", 14/40 on the cube. Chasing it with plain inverse kinematics: 40/40 and 39/40. Chasing it with the MPC: 40/40 and 40/40, no more accurate.
+At the live cap of 0.1 rad/s the plain chase fell to 3/40, because sinking used up the joint speed it needed to follow; sinking at 10 instead of
+30 mm/s gave 38/40, the same as the MPC, which was 7 s faster. A first run on the cube gave 0/40 for both chasers: a late change made the arm follow
+the cube in its own hand. Rerun every tuned case after the last code change, before using gate seeds.
+
+## 2026-12-25 (an MPC for pick and place: smoother, not needed)
+
+`assistant/mpc.py` replaces the mover of `/teleop`; the steps stay the same (agent-teleop issue 006). Empty table 99/100 against 99/100, about a third
+of the joint acceleration, 0.9 mm closer, 4 s slower. With a post in the way the rule fails 40 of 40 and the MPC does 35 of 40, but simply carrying higher
+does 36 of 40. Lesson: give the simple rival its best setting before crediting the clever method. Second lesson: the first post was not solid
+(MuJoCo keeps a body's collision mask and place from when the model is built), and only "the rule drove through it" gave that away.
+
+## 2026-12-24 (the folded arm: the model is wrong, not the bracket)
+
+Stage 02 stopped on "the open gripper hits the table while parking". Replayed in the model: it is the fingers, not the camera bracket (which
+sits about 80 mm above them), and it happens with the gripper closed too, when the elbow has folded and the shoulder has not.
+But 27 logged real parks (telemetry on the bench computer) went through exactly there: the measured joints put the fingers 7 to 14 mm
+*below* the table, with at most 32 mA in lift, elbow and wrist around that moment. So the model is low when folded; 1 deg of elbow is
+over 3 mm there. Not proven: which joint, or that the fingers never brushed the table (no camera watched).
+Next: `uv run touch-check` (torque off, the table is the ruler). In the model, moving the wrist last with the gripper closed never goes
+lower than the rest pose; the live parking order is unchanged until the touches are in.
+
 ## 2026-12-24 (which camera has moved?)
 
 Two cameras that disagree cannot settle it alone. Turning the wrist can: a workspace camera error stays fixed to the table, a wrist camera

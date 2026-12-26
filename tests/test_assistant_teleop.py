@@ -15,7 +15,7 @@ from robot_manipulator.sim.envs.cube_place import TABLE_Z
 
 
 def test_a_plain_rule_can_pick_and_place_with_the_commands():
-    row = episode((48000, 1.0))
+    row = episode((48000, 1.0, "rule", 0))
     assert row["success"] and row["error_mm"] < 20
 
 
@@ -85,6 +85,8 @@ def test_live_scene_uses_the_supervised_arm_and_latches(drive, tmp_path):
         t.command({"do": "reset", "seed": 1})
     t.command({"do": "reset", "place_px": [437, 277]})
     assert isinstance(t.session.scene, LiveScene)
+    with pytest.raises(ValueError, match="twin only"):
+        t.command({"do": "grip", "close": True, "low": True})
     assert t.command({"do": "move", "by": [0, 0, -10]})["result"] == "arrived"
     t.command({"do": "stop"})
     assert panel.aborted

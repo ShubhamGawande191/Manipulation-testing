@@ -2,7 +2,7 @@
 track: agent-teleop
 status: draft
 stage: 03_sim-experiment
-updated: 2026-12-24
+updated: 2026-12-25
 ---
 # agent-teleop - an agent picks the strategy, tries it in the twin, and a fast controller does it
 
@@ -18,6 +18,15 @@ strategy-or-search test (issue 001) wait.
 
 Memory helps by keeping what the agent found out (a camera offset), not by better driving: `issues/004-does-memory-help.md`.
 Which camera moved, by turning the wrist: `camera_check.py`, `issues/005-which-camera-lies.md`.
+
+Planned motion instead of waypoints (twin only): `robot-assistant --teleop --mpc`, `issues/006-mpc-mover.md`.
+Targets that move while the arm moves (twin only): looking again helps, planning does not. `moving_targets.py`, `issues/007-moving-targets.md`.
+Things that somebody moves, takes away or wants elsewhere: a chain of small skills that looks again after each (`chain.py`, `reactive.py`,
+`issues/009-reactive-pick-and-place.md`). How hard to squeeze and what not to touch: `issues/010-handle-with-care.md`.
+A finger that lands on the thing: open the jaws fully and try the same spot again; cleverer ways did not help (`feel.py`, `issues/012-feel-shift-retry.md`).
+Plans take 2 ms instead of 7 (`issues/013-faster-planning.md`).
+Small stones slip because the hand stops too high, not because the grip is badly chosen: an optional low close, twin only (`issues/014-slipping-grips.md`).
+Then: handing it over to a person (after pick and place holds on the real arm).
 
 ## Parts (the longer plan)
 1. **Strategist** (slow, seconds): gets the photo and the outlines found in it, names a skill from a fixed list and its

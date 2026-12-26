@@ -3,7 +3,7 @@
 
 | track | status | stage | updated | job |
 |---|---|---|---|---|
-| [agent-teleop](agent-teleop/CONTEXT.md) | draft | 03_sim-experiment | 2026-12-24 | an agent picks the strategy, tries it in the twin, and a fast controller does it |
+| [agent-teleop](agent-teleop/CONTEXT.md) | draft | 03_sim-experiment | 2026-12-25 | an agent picks the strategy, tries it in the twin, and a fast controller does it |
 | [agentic-curation](agentic-curation/CONTEXT.md) | draft | 03_sim-experiment | 2026-12-15 | can a coding agent close the expert-to-policy gap on an SO-101 sim task |
 | [augment-ablation](augment-ablation/CONTEXT.md) | draft | 03_sim-experiment | 2026-12-15 | which image augmentations help a policy, which do not |
 | [blender-pipeline](blender-pipeline/CONTEXT.md) | draft | 03_sim-experiment | 2026-12-15 | Blender as the scene source for MuJoCo, Newton and SuperDex (home scenes) |
