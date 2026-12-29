@@ -17,4 +17,5 @@
 | [nedo-solver](nedo-solver/CONTEXT.md) | draft | 03_sim-experiment | 2026-12-15 | is NeDO a faster deformable solver than VBD for our cloth / soft scenes |
 | [rig-autoreset](rig-autoreset/CONTEXT.md) | waiting | 03_sim-experiment | 2026-12-13 | pick from the tray, drop into the cylinder, learn on the real arm |
 | [so101-r2s2r](so101-r2s2r/CONTEXT.md) | draft | 03_sim-experiment | 2026-12-15 | the SO-101 end-to-end real-to-sim-to-real pipeline |
+| [start-poses](start-poses/CONTEXT.md) | draft | 03_sim-experiment | 2026-12-29 | do more starting poses make a co-trained policy transfer better? |
 | [world-model](world-model/CONTEXT.md) | draft | 03_sim-experiment | 2026-12-15 | action-conditioned future prediction to find policy failures without the real arm |
