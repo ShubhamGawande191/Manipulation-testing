@@ -3,7 +3,7 @@
 
 | track | status | stage | updated | job |
 |---|---|---|---|---|
-| [agent-teleop](agent-teleop/CONTEXT.md) | draft | 03_sim-experiment | 2026-12-24 | an agent picks the strategy, tries it in the twin, and a fast controller does it |
+| [agent-teleop](agent-teleop/CONTEXT.md) | draft | 03_sim-experiment | 2026-12-25 | an agent picks the strategy, tries it in the twin, and a fast controller does it |
 | [agentic-curation](agentic-curation/CONTEXT.md) | draft | 03_sim-experiment | 2026-12-15 | can a coding agent close the expert-to-policy gap on an SO-101 sim task |
 | [augment-ablation](augment-ablation/CONTEXT.md) | draft | 03_sim-experiment | 2026-12-15 | which image augmentations help a policy, which do not |
 | [blender-pipeline](blender-pipeline/CONTEXT.md) | draft | 03_sim-experiment | 2026-12-15 | Blender as the scene source for MuJoCo, Newton and SuperDex (home scenes) |
@@ -17,4 +17,5 @@
 | [nedo-solver](nedo-solver/CONTEXT.md) | draft | 03_sim-experiment | 2026-12-15 | is NeDO a faster deformable solver than VBD for our cloth / soft scenes |
 | [rig-autoreset](rig-autoreset/CONTEXT.md) | waiting | 03_sim-experiment | 2026-12-13 | pick from the tray, drop into the cylinder, learn on the real arm |
 | [so101-r2s2r](so101-r2s2r/CONTEXT.md) | draft | 03_sim-experiment | 2026-12-15 | the SO-101 end-to-end real-to-sim-to-real pipeline |
+| [start-poses](start-poses/CONTEXT.md) | draft | 03_sim-experiment | 2026-12-29 | do more starting poses make a co-trained policy transfer better? |
 | [world-model](world-model/CONTEXT.md) | draft | 03_sim-experiment | 2026-12-15 | action-conditioned future prediction to find policy failures without the real arm |

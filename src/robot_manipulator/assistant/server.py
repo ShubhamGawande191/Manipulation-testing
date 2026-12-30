@@ -212,7 +212,10 @@ def main():
         help="Drive step by step at /teleop, as a person or an agent. The twin, or with --live the "
         "arm of the supervised session",
     )
+    parser.add_argument("--mpc", action="store_true", help="With --teleop: plan the moves (twin)")
     args = parser.parse_args()
+    if args.mpc and (args.live or not args.teleop):
+        parser.error("--mpc needs --teleop and works only in the twin")
     if args.cube_transfer and args.teleop:
         parser.error("Choose --cube-transfer or --teleop")
     if args.cube_transfer and not args.live:
@@ -241,7 +244,9 @@ def main():
         if args.teleop:
             from .teleop import Teleop
 
-            server.teleop = Teleop(panel=server.panel if args.live else None, feeds=server.feeds)
+            server.teleop = Teleop(
+                panel=server.panel if args.live else None, feeds=server.feeds, mpc=args.mpc
+            )
         page = "teleop" if args.teleop else ""
         print(f"Open http://127.0.0.1:{server.server_port}/{page}", flush=True)
         try:

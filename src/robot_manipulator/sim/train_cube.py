@@ -25,7 +25,7 @@ EVAL_SEED = 50_000  # training and demos use other ranges
 TWINS = ("train", "shifted", "clean")
 
 
-def make_env(twin: str = "train", seed: int = 0, reward: str = "dense"):
+def make_env(twin: str = "train", seed: int = 0, reward: str = "dense", thing=None):
     import dataclasses
 
     from robot_manipulator.sim.envs import cube_place as cp
@@ -41,7 +41,7 @@ def make_env(twin: str = "train", seed: int = 0, reward: str = "dense"):
             cp.SHIFTED, bias_xy=(0.0, 0.0), det_std=0.0, yaw_std_deg=0.0
         ),
     }[twin]
-    return cp.CubePlaceEnv(dr, seed=seed, reward=reward)
+    return cp.CubePlaceEnv(dr, seed=seed, reward=reward, thing=thing)
 
 
 class Policy:
